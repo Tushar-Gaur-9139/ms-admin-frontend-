@@ -1,0 +1,44 @@
+.row-action-trigger[aria-expanded='true'] {
+  border-color: var(--admin-olive-border);
+  background: var(--admin-olive-soft);
+  color: var(--admin-olive-hover);
+}
+
+.row-action-menu {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  min-width: min(175px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: min(300px, calc(100dvh - 16px));
+  overflow: auto;
+  margin: 0;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 9px;
+  background: var(--admin-surface);
+  padding: 5px;
+  box-shadow: 0 10px 28px rgb(var(--admin-ink-rgb) / 16%);
+}
+
+.row-action-menu button {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 7px 10px;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: var(--admin-text-label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-action-menu svg { flex: none; }
+.row-action-menu button:disabled { opacity: .55; cursor: default; }
+.row-action-menu button:not(:disabled):is(:hover, :focus-visible) { background: var(--admin-olive-soft); }
+.row-action-menu .row-action-danger { color: #a5211b; }
+.row-action-menu .row-action-danger:not(:disabled):is(:hover, :focus-visible) { background: #fff0ed; }

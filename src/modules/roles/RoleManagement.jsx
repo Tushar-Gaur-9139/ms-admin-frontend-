@@ -1,5 +1,9 @@
+import RowActionMenu from '../../components/tables/RowActionMenu'
+import PageDataLoading from '../../components/feedback/PageDataLoading'
+import TableSearch from '../../components/tables/TableSearch'
+import FormDialog from '../../components/dialogs/FormDialog'
 import { useEffect, useState } from 'react'
-import { Check, LockKeyhole, Pencil, Plus, Search, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react'
+import { Check, LockKeyhole, Pencil, Plus, Trash2, UsersRound } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { canManageRoles } from '../../lib/adminConfig'
 import { roleManagementApi } from '../../lib/api'
@@ -133,38 +137,26 @@ function RoleManagement() {
     <div className="role-management">
       {error && !roleDialogOpen && <p className="role-feedback role-feedback-error" role="alert">{error}</p>}
 
-      <div className="role-access-intro">
-        <span className="role-access-mark"><ShieldCheck size={19} aria-hidden="true" /></span>
-        <div className="role-access-intro-copy">
-          <span>ACCESS CONTROL</span>
-          <strong>Roles</strong>
-        </div>
-        <span className="role-access-intro-count">{roles.length} roles</span>
-      </div>
-
       <section className="panel role-table-panel">
         <div className="role-table-toolbar">
           <div className="role-table-heading">
             <UsersRound size={17} aria-hidden="true" />
             <div>
               <h2>Roles</h2>
-              <p>Create and manage staff roles for the admin workspace.</p>
+              <p>{roles.length} {roles.length === 1 ? 'role' : 'roles'}</p>
             </div>
           </div>
-          <div className="role-table-actions">
+          <div className="admin-toolbar role-table-actions">
             <TablePageSizeSelect value={pageSize} onChange={(value) => { setPageSize(value); setPage(1) }} />
-            <label className="user-search-wrap">
-              <Search size={14} aria-hidden="true" />
-              <input aria-label="Search roles" className="user-search" onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search roles" type="search" value={search} />
-            </label>
-            {canCreateRoles && <button className="role-primary-button" onClick={createRole} type="button"><Plus size={15} aria-hidden="true" /> Create role</button>}
+            <TableSearch label="Search roles" value={search} onChange={value => { setSearch(value); setPage(1) }} />
+            {canCreateRoles && <button className="admin-button admin-button-primary" onClick={createRole} type="button"><Plus size={15} aria-hidden="true" /> Create role</button>}
           </div>
         </div>
-        {loading ? <p className="role-empty">Loading roles…</p> : filteredRoles.length === 0 ? (
+        {loading ? <PageDataLoading label="Loading roles..." /> : filteredRoles.length === 0 ? (
           <p className="role-empty">No matching roles.</p>
         ) : (
-          <div className="role-table-scroll">
-            <table className="role-table">
+          <div className="admin-table-viewport admin-table-frame">
+            <table className="admin-data-table role-table">
               <thead>
                 <tr>
                   <th scope="col">Role</th>
@@ -188,12 +180,10 @@ function RoleManagement() {
                     <td>{formatDate(role.created_at)}</td>
                     <td>
                       {canCreateRoles && (
-                        <div className="role-row-actions">
-                          <button aria-label={`Edit ${role.name}`} className="role-icon-button" onClick={() => editRole(role)} title="Edit role" type="button"><Pencil size={14} aria-hidden="true" /></button>
-                          <button aria-label={`Delete ${role.name}`} className="role-icon-button role-delete-button" disabled={deletingSlug === role.slug} onClick={() => deleteRole(role)} title="Delete role" type="button">
-                            <Trash2 size={14} aria-hidden="true" />
-                          </button>
-                        </div>
+                        <RowActionMenu label={`Actions for ${role.name}`} actions={[
+                          { label: 'Edit role', icon: Pencil, onSelect: () => editRole(role) },
+                          { label: 'Delete role', icon: Trash2, danger: true, disabled: deletingSlug === role.slug, onSelect: () => deleteRole(role) },
+                        ]} />
                       )}
                     </td>
                   </tr>
@@ -206,32 +196,22 @@ function RoleManagement() {
       </section>
 
       {roleDialogOpen && (
-        <div className="role-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeRoleDialog() }}>
-          <section aria-labelledby="role-dialog-title" aria-modal="true" className="role-dialog" onKeyDown={(event) => { if (event.key === 'Escape') closeRoleDialog() }} role="dialog" tabIndex={-1}>
-            <div className="role-dialog-heading">
-              <span className="role-heading-icon role-heading-icon-blue"><ShieldCheck size={16} aria-hidden="true" /></span>
-              <div className="role-heading-copy">
-                <h2 id="role-dialog-title">{editingSlug ? 'Edit role' : 'Create role'}</h2>
-                <p>{editingSlug ? 'Update the role name.' : 'Enter a name for this role.'}</p>
-              </div>
-              <button aria-label="Close dialog" className="role-icon-button" onClick={closeRoleDialog} type="button"><X size={16} aria-hidden="true" /></button>
-            </div>
+        <FormDialog title={editingSlug ? 'Edit role' : 'Create role'} saving={savingRole} onClose={closeRoleDialog} onSubmit={saveRole}>
+          <div className="admin-dialog-body">
             {error && <p className="role-feedback role-feedback-error" role="alert">{error}</p>}
-            <form className="role-form" onSubmit={saveRole}>
-              <label className="role-field">
-                <span>Role name</span>
-                <input autoFocus maxLength={80} minLength={2} onChange={(event) => setRoleName(event.target.value)} required value={roleName} />
-              </label>
-              <div className="role-form-actions">
-                <button className="role-primary-button" disabled={savingRole} type="submit">
-                  {editingSlug ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-                  {savingRole ? 'Saving…' : editingSlug ? 'Save role' : 'Create role'}
-                </button>
-                <button className="quiet-button" onClick={closeRoleDialog} type="button">Cancel</button>
-              </div>
-            </form>
-          </section>
-        </div>
+            <label className="role-field">
+              <span>Role name</span>
+              <input autoFocus maxLength={80} minLength={2} onChange={(event) => setRoleName(event.target.value)} required value={roleName} />
+            </label>
+          </div>
+          <div className="admin-dialog-footer">
+            <button className="admin-button" disabled={savingRole} onClick={closeRoleDialog} type="button">Cancel</button>
+            <button className="admin-button admin-button-primary" disabled={savingRole} type="submit">
+              {editingSlug ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+              {savingRole ? 'Saving…' : editingSlug ? 'Save role' : 'Create role'}
+            </button>
+          </div>
+        </FormDialog>
       )}
     </div>
   )

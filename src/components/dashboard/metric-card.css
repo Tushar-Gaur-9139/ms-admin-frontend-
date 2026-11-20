@@ -1,0 +1,42 @@
+.workspace-metric {
+  --metric-tone: var(--admin-olive);
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 9px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+  padding: clamp(11px, 2.2vw, 20px);
+}
+
+.workspace-metric h2 {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: var(--admin-text-label);
+  font-weight: 620;
+  line-height: 1.35;
+}
+
+.workspace-metric-value {
+  color: var(--metric-tone);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 730;
+  letter-spacing: -.045em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.workspace-metric-detail {
+  color: var(--admin-muted);
+  font-size: var(--admin-text-meta);
+  line-height: 1.45;
+}
+
+.workspace-metric[data-tone='warning'] { --metric-tone: #815000; }
+.workspace-metric[data-tone='danger'] { --metric-tone: #a52243; }
+
+@media (max-width: 480px) {
+  .workspace-metric h2 { font-size: var(--admin-text-meta); }
+}

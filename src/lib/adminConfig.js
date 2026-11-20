@@ -1,6 +1,6 @@
 export const navigation = [
-  { section: 'WORKSPACE', items: ['Overview', 'Orders', 'Products', 'Inventory', 'Customers'] },
-  { section: 'MANAGEMENT', items: ['Roles', 'Users', 'Reports', 'Settings'] },
+  { section: 'Workspace', items: ['Overview', 'Orders', 'Products'] },
+  { section: 'Management', items: ['Inventory', 'Customers', 'Roles', 'Users', 'Reports', 'Settings'] },
 ]
 
 export const pagePaths = {
@@ -25,7 +25,21 @@ export const pagePermissions = {
   Settings: 'settings.view',
 }
 
+export const inventoryPages = [
+  { id: 'companies', label: 'Companies', path: '/inventory/companies' },
+  { id: 'categories', label: 'Products', path: '/inventory/categories' },
+  { id: 'mapping', label: 'Product Mapping', path: '/inventory/product-mapping' },
+  { id: 'models', label: 'Models', path: '/inventory/models' },
+  { id: 'parts', label: 'Stock', path: pagePaths.Inventory },
+]
+
+export function inventoryPageFromPath(pathname) {
+  const path = pathname.replace(/\/+$/, '')
+  return inventoryPages.find(page => page.path === path)
+}
+
 export function pageFromPath(pathname) {
+  if (inventoryPageFromPath(pathname)) return 'Inventory'
   return Object.entries(pagePaths).find(([, path]) => path === pathname)?.[0] ?? null
 }
 

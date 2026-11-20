@@ -1,8 +1,7 @@
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
-export const API_REQUEST_STATE_EVENT = 'admin:api-request-state'
-export const API_NOTIFICATION_EVENT = 'admin:api-notification'
+import { startApiRequest } from './apiRequestState'
 
-let activeRequestCount = 0
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+export const API_NOTIFICATION_EVENT = 'admin:api-notification'
 
 /**
  * Sanitizes any error message from APIs or exceptions to prevent
@@ -27,13 +26,6 @@ export function sanitizeErrorMessage(message) {
   return message
 }
 
-function updateApiRequestCount(change) {
-  activeRequestCount = Math.max(0, activeRequestCount + change)
-  window.dispatchEvent(new CustomEvent(API_REQUEST_STATE_EVENT, {
-    detail: { loading: activeRequestCount > 0 },
-  }))
-}
-
 export function notifyApi(icon, message) {
   window.dispatchEvent(new CustomEvent(API_NOTIFICATION_EVENT, {
     detail: { icon, message },
@@ -41,7 +33,7 @@ export function notifyApi(icon, message) {
 }
 
 async function request(path, options = {}, { trackLoading = true, silentStatuses = [] } = {}) {
-  if (trackLoading) updateApiRequestCount(1)
+  const finishRequest = trackLoading ? startApiRequest() : null
 
   try {
   const { headers: optionHeaders, ...requestOptions } = options
@@ -52,7 +44,7 @@ async function request(path, options = {}, { trackLoading = true, silentStatuses
       credentials: 'include',
       headers: {
         Accept: 'application/json',
-        ...(requestOptions.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(requestOptions.body && !(requestOptions.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
         ...optionHeaders,
       },
     })
@@ -99,12 +91,12 @@ async function request(path, options = {}, { trackLoading = true, silentStatuses
 
   return payload
   } finally {
-    if (trackLoading) updateApiRequestCount(-1)
+    finishRequest?.()
   }
 }
 
 async function mutate(method, path, body, successMessage = 'Changes saved.') {
-  updateApiRequestCount(1)
+  const finishRequest = startApiRequest()
   try {
     await request('/sanctum/csrf-cookie', { method: 'GET' }, { trackLoading: false })
     const csrfToken = document.cookie
@@ -112,15 +104,17 @@ async function mutate(method, path, body, successMessage = 'Changes saved.') {
       .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
       ?.slice('XSRF-TOKEN='.length)
 
+    const multipart = body instanceof FormData
+    if (multipart && method !== 'POST') body.set('_method', method)
     const payload = await request(path, {
-      method,
-      body: JSON.stringify(body),
+      method: multipart ? 'POST' : method,
+      body: multipart ? body : JSON.stringify(body),
       headers: csrfToken ? { 'X-XSRF-TOKEN': decodeURIComponent(csrfToken) } : {},
     }, { trackLoading: false })
     notifyApi('success', payload?.message ?? successMessage)
     return payload
   } finally {
-    updateApiRequestCount(-1)
+    finishRequest()
   }
 }
 
@@ -172,5 +166,73 @@ export const customerManagementApi = {
   deleteCustomer: (customerId) => mutate('DELETE', `/api/v1/admin/customers/${customerId}`, undefined, 'Customer removed.'),
   bulkImportCustomers: (customers) => post('/api/v1/admin/customers/bulk-import', { customers }, 'Bulk customers imported successfully.'),
   bulkDeleteCustomers: (ids) => post('/api/v1/admin/customers/bulk-delete', { ids }, 'Selected customers removed successfully.'),
+}
+
+export const reportManagementApi = {
+  getSummary: (params = {}) => {
+    const searchParams = new URLSearchParams()
+    if (params.period) searchParams.set('period', params.period)
+    const queryString = searchParams.toString()
+    return request(`/api/v1/admin/reports/summary${queryString ? `?${queryString}` : ''}`)
+  },
+}
+
+export function brandLogoSrc(url) {
+  if (url?.startsWith('/api/v1/brand-logos/')) return `${apiBaseUrl}${url}`
+  return /^(https?:\/\/|\/(?!\/))/i.test(url ?? '') ? url : undefined
+}
+
+function brandPayload(data, logo) {
+  if (!logo) return data
+  const body = new FormData()
+  const { appliance_type_ids: types, ...fields } = data
+  for (const [key, value] of Object.entries(fields)) {
+    body.set(key, typeof value === 'boolean' ? Number(value) : (value ?? ''))
+  }
+  if (Array.isArray(types)) {
+    for (const id of types) body.append('appliance_type_ids[]', id)
+    if (!types.length) body.set('appliance_type_ids', '')
+  }
+  body.set('logo', logo)
+  return body
+}
+
+export const brandManagementApi = {
+  getBrands: () => request('/api/v1/admin/brands'),
+  createBrand: (data, logo) => post('/api/v1/admin/brands', brandPayload(data, logo), 'Brand created successfully.'),
+  updateBrand: (id, data, logo) => mutate('PUT', `/api/v1/admin/brands/${id}`, brandPayload(data, logo), 'Brand updated successfully.'),
+  deleteBrand: (id) => mutate('DELETE', `/api/v1/admin/brands/${id}`, undefined, 'Brand deleted.'),
+  getBrandModels: (brandId, applianceTypeId) => {
+    const qs = applianceTypeId ? `?appliance_type_id=${applianceTypeId}` : ''
+    return request(`/api/v1/admin/brands/${brandId}/models${qs}`)
+  },
+  createModel: (brandId, data) => post(`/api/v1/admin/brands/${brandId}/models`, data, 'Model added successfully.'),
+  updateModel: (modelId, data) => mutate('PUT', `/api/v1/admin/models/${modelId}`, data, 'Model updated successfully.'),
+  deleteModel: (modelId) => mutate('DELETE', `/api/v1/admin/models/${modelId}`, undefined, 'Model deleted.'),
+}
+
+export const inventoryApi = {
+  createApplianceType: (data) => post('/api/v1/admin/inventory/appliance-types', data, 'Appliance type added.'),
+  updateApplianceType: (id, data) => mutate('PUT', `/api/v1/admin/inventory/appliance-types/${id}`, data, 'Product updated.'),
+  deleteApplianceType: (id) => mutate('DELETE', `/api/v1/admin/inventory/appliance-types/${id}`, undefined, 'Product deleted.'),
+  createPartCategory: (data) => post('/api/v1/admin/inventory/part-categories', data, 'Part category added.'),
+  getParts: (params = {}) => {
+    const searchParams = new URLSearchParams()
+    if (params.search) searchParams.set('search', params.search)
+    if (params.brand_id) searchParams.set('brand_id', params.brand_id)
+    if (params.appliance_type_id) searchParams.set('appliance_type_id', params.appliance_type_id)
+    if (params.qc_status) searchParams.set('qc_status', params.qc_status)
+    if (params.low_stock) searchParams.set('low_stock', '1')
+    if (params.out_of_stock) searchParams.set('out_of_stock', '1')
+    if (params.page) searchParams.set('page', params.page)
+    if (params.per_page) searchParams.set('per_page', params.per_page)
+    const queryString = searchParams.toString()
+    return request(`/api/v1/admin/inventory${queryString ? `?${queryString}` : ''}`)
+  },
+  createPart: (data) => post('/api/v1/admin/inventory', data, 'Spare part created successfully.'),
+  getPart: (id) => request(`/api/v1/admin/inventory/${id}`),
+  updatePart: (id, data) => mutate('PUT', `/api/v1/admin/inventory/${id}`, data, 'Spare part updated.'),
+  updateStock: (id, qty, type, note) => mutate('PATCH', `/api/v1/admin/inventory/${id}/stock`, { stock_quantity: qty, adjustment_type: type, note }),
+  deletePart: (id) => mutate('DELETE', `/api/v1/admin/inventory/${id}`, undefined, 'Spare part deleted.'),
 }
 

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import Swal from 'sweetalert2'
 import 'sweetalert2/dist/sweetalert2.min.css'
-import { API_NOTIFICATION_EVENT, API_REQUEST_STATE_EVENT } from '../../lib/api'
+import { API_NOTIFICATION_EVENT } from '../../lib/api'
+import { hasPendingApiRequests, subscribeToApiRequests } from '../../lib/apiRequestState'
+import LoadingDots from './LoadingDots'
 
 const toast = Swal.mixin({
   toast: true,
@@ -16,46 +18,59 @@ const toast = Swal.mixin({
   },
 })
 
-function ApiRequestFeedback({ suppressSpinner = false }) {
-  const [requestPending, setRequestPending] = useState(false)
-  const [spinnerVisible, setSpinnerVisible] = useState(false)
+function RequestLoader() {
+  const loaderRef = useRef(null)
 
   useEffect(() => {
-    let showTimer
+    const loader = loaderRef.current
+    loader.showPopover?.()
+    return () => loader.hidePopover?.()
+  }, [])
 
-    function handleRequestState(event) {
-      setRequestPending(event.detail.loading)
-      window.clearTimeout(showTimer)
-      if (event.detail.loading) {
-        showTimer = window.setTimeout(() => setSpinnerVisible(true), 160)
-      } else {
-        setSpinnerVisible(false)
-      }
+  return createPortal(
+    <aside className="admin-request-loader" popover="manual" ref={loaderRef} role="status">
+      <div className="admin-request-loader-content">
+        <LoadingDots />
+        <span>Working…</span>
+      </div>
+    </aside>,
+    document.body,
+  )
+}
+
+function ApiRequestFeedback({ suppressSpinner = false }) {
+  const requestPending = useSyncExternalStore(subscribeToApiRequests, hasPendingApiRequests)
+  const [visible, setVisible] = useState(false)
+  const shownAt = useRef(0)
+
+  useEffect(() => {
+    if (requestPending && !suppressSpinner && !visible) {
+      const timer = window.setTimeout(() => {
+        shownAt.current = performance.now()
+        setVisible(true)
+      }, 140)
+      return () => window.clearTimeout(timer)
     }
+    if (visible && (!requestPending || suppressSpinner)) {
+      // Keep the indicator through the post-response render and immediate refetches.
+      const delay = Math.max(120, 260 - (performance.now() - shownAt.current))
+      const timer = window.setTimeout(() => setVisible(false), delay)
+      return () => window.clearTimeout(timer)
+    }
+  }, [requestPending, suppressSpinner, visible])
 
+  useEffect(() => {
     function handleNotification(event) {
       toast.fire({ icon: event.detail.icon, title: event.detail.message })
     }
 
-    window.addEventListener(API_REQUEST_STATE_EVENT, handleRequestState)
     window.addEventListener(API_NOTIFICATION_EVENT, handleNotification)
     return () => {
-      window.clearTimeout(showTimer)
-      window.removeEventListener(API_REQUEST_STATE_EVENT, handleRequestState)
       window.removeEventListener(API_NOTIFICATION_EVENT, handleNotification)
     }
   }, [])
 
-  if (!requestPending || !spinnerVisible || suppressSpinner) return null
-
-  return (
-    <div aria-atomic="true" aria-busy="true" aria-live="polite" className="api-request-overlay" role="status">
-      <div className="api-request-indicator">
-        <LoaderCircle className="api-request-indicator-icon" size={42} aria-hidden="true" />
-        <span>Processing your request</span>
-      </div>
-    </div>
-  )
+  return visible && !suppressSpinner ? <RequestLoader /> : null
 }
 
 export default ApiRequestFeedback

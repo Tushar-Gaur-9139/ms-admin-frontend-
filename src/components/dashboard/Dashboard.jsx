@@ -4,13 +4,14 @@ import Sidebar from './Sidebar'
 import DashboardHeader from './DashboardHeader'
 import PageHeading from './PageHeading'
 import { useAuth } from '../../context/AuthContext'
-import { canViewPage, pageFromPath } from '../../lib/adminConfig'
+import { canViewPage, inventoryPageFromPath, pageFromPath } from '../../lib/adminConfig'
 
 function Dashboard() {
   const { user, authError, signOut } = useAuth()
   const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const activePage = pageFromPath(pathname) ?? 'Overview'
+  const inventoryPage = inventoryPageFromPath(pathname)
 
   return (
     <div className="admin-layout">
@@ -23,13 +24,14 @@ function Dashboard() {
       <main className="main-content">
         <DashboardHeader
           activePage={activePage}
+          subpage={inventoryPage?.label}
           menuOpen={menuOpen}
           onOpenMenu={() => setMenuOpen(true)}
           user={user}
         />
         <div className="page-content">
           {authError && <p className="dashboard-error" role="alert">{authError}</p>}
-          {canViewPage(user, activePage) && <PageHeading activePage={activePage} user={user} />}
+          {inventoryPage?.id !== 'parts' && canViewPage(user, activePage) && <PageHeading activePage={activePage} title={inventoryPage?.label} user={user} />}
           <Outlet />
         </div>
       </main>

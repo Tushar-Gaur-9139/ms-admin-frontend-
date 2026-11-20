@@ -1,21 +1,19 @@
-function PageHeading({ activePage, user }) {
+const descriptions = {
+  Customers: 'Manage customer accounts, contact details and order summaries.',
+  Roles: 'Manage staff roles and access permissions.',
+  Users: 'Manage staff accounts and review account activity.',
+  Products: 'Manage companies, appliance types and model numbers.',
+  Reports: 'Review sales, customer and inventory reports.',
+}
+
+function PageHeading({ activePage, title, user }) {
+  const description = activePage === 'Overview' ? `Welcome back, ${user.name}.` : descriptions[activePage]
+
   return (
-    <div className="page-heading">
-      <div>
-        <p className="eyebrow">M.S. ENTERPRISES · {(user.role_name ?? user.role).toUpperCase()}</p>
-        <h1>{activePage}</h1>
-        <p className="page-description">
-          {activePage === 'Overview'
-            ? `Welcome back, ${user.name}. Here is your store operations workspace.`
-            : activePage === 'Roles'
-              ? 'Create and manage staff roles for the admin workspace.'
-              : activePage === 'Users'
-                ? 'Create accounts, assign roles, and manage account status.'
-            : `The ${activePage.toLowerCase()} workspace is ready for shared backend data.`}
-        </p>
-      </div>
-      <span className="date-chip">Staff workspace</span>
-    </div>
+    <header className="page-heading">
+      <h1>{title ?? activePage}</h1>
+      {description && <p className="page-description">{description}</p>}
+    </header>
   )
 }
 

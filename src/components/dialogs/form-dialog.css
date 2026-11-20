@@ -1,0 +1,173 @@
+.admin-form-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(1080px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 16px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  box-shadow: 0 22px 70px rgb(var(--admin-ink-rgb) / 30%);
+}
+
+.admin-form-dialog::backdrop {
+  background: rgb(var(--admin-ink-rgb) / 52%);
+}
+
+.admin-form-dialog-confirmation {
+  width: min(480px, calc(100% - 24px));
+}
+
+.admin-form-dialog-compact {
+  width: min(600px, calc(100% - 24px));
+}
+
+.admin-form-dialog-confirmation::backdrop {
+  background: rgb(var(--admin-ink-rgb) / 32%);
+}
+
+.admin-form-dialog-confirmation .admin-dialog-header {
+  align-items: flex-start;
+  justify-content: flex-start;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.admin-form-dialog-confirmation .admin-dialog-close { margin-left: auto; }
+
+.admin-confirmation-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: #fff0ed;
+  color: #a5211b;
+}
+
+.admin-confirmation-record {
+  display: grid;
+  gap: 3px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-surface-muted);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+.admin-confirmation-record span { color: var(--admin-muted); }
+.admin-confirmation-error { margin: 10px 0 0; color: #a5211b; }
+
+html:has(.admin-form-dialog[open]) { overflow: hidden; }
+
+.admin-dialog-form {
+  display: flex;
+  max-height: calc(100dvh - 26px);
+  flex-direction: column;
+}
+
+.admin-dialog-header,
+.admin-dialog-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 20px;
+}
+
+.admin-dialog-header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-dialog-header h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -.02em;
+}
+
+.admin-dialog-header p {
+  margin: 5px 0 0;
+  color: var(--admin-muted);
+  font-size: var(--admin-text-label);
+}
+
+.admin-dialog-body > .role-field + .role-field { margin-top: 14px; }
+.admin-dialog-body > .role-feedback { margin: 0 0 14px; }
+
+.admin-dialog-close {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--admin-muted);
+  cursor: pointer;
+}
+
+.admin-dialog-close:hover { background: var(--admin-olive-soft); }
+
+.admin-dialog-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px;
+}
+
+.admin-dialog-footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--admin-border);
+}
+
+.admin-dialog-footer > .field-error { flex: 1 1 180px; }
+
+.admin-dialog-body .form-group {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+  margin-bottom: 12px;
+  font-size: var(--admin-text-body);
+}
+
+.admin-dialog-body :is(.form-control, .role-field input, .role-field select, .mahatta-form-group input, .mahatta-form-group select, .mahatta-form-group textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  padding: 8px 10px;
+  color: var(--admin-ink);
+  font: inherit;
+}
+
+.admin-dialog-body :is(input, select, textarea):is(.is-invalid, .input-invalid) { border-color: #b42318; }
+.admin-dialog-body :is(input, select, textarea).input-valid { border-color: #15803d; }
+.admin-dialog-body :is(input, select):disabled { background: var(--admin-surface-muted); }
+.admin-dialog-body textarea.form-control { resize: vertical; }
+.admin-dialog-body .input-prefix-wrap .form-control { padding-left: 25px; }
+.admin-form-dialog :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--admin-olive); outline-offset: 2px; }
+.admin-form-dialog button:disabled { opacity: .55; cursor: default; }
+
+.admin-confirm-dialog.swal2-popup {
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 16px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (max-width: 480px) {
+  .admin-dialog-header, .admin-dialog-body, .admin-dialog-footer { padding-inline: 14px; }
+  .admin-dialog-body :is(.form-row-2, .mahatta-form-row) { grid-template-columns: 1fr; }
+}

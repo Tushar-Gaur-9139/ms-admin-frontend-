@@ -1,4 +1,9 @@
-import { Ban, Check, CircleCheck, Pencil, Plus, Search, Trash2, UserRound, X } from 'lucide-react'
+import RowActionMenu from '../../components/tables/RowActionMenu'
+import PageDataLoading from '../../components/feedback/PageDataLoading'
+import TableSearch from '../../components/tables/TableSearch'
+import FormDialog from '../../components/dialogs/FormDialog'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Ban, Check, CircleCheck, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import TablePageSizeSelect from '../../components/tables/TablePageSizeSelect'
@@ -7,6 +12,7 @@ import { userManagementApi } from '../../lib/api'
 import { confirmAction } from '../../lib/confirmAction'
 import { formatDate, formatDateTime } from '../../lib/formatDate'
 
+const defaultTableControls = { search: '', page: 1, pageSize: 10 }
 const emptyUserForm = { name: '', email: '', role: '', password: '' }
 const privilegedRoles = ['admin', 'super_admin']
 const actionLabels = {
@@ -20,6 +26,8 @@ const actionLabels = {
 
 function UserManagement() {
   const { user: currentUser } = useAuth()
+  const [searchParams] = useSearchParams()
+  const showActivity = searchParams.get('tab') === 'activity'
   const [users, setUsers] = useState([])
   const [roles, setRoles] = useState([])
   const [activity, setActivity] = useState([])
@@ -27,9 +35,7 @@ function UserManagement() {
   const [userForm, setUserForm] = useState(emptyUserForm)
   const [editingUser, setEditingUser] = useState(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [tableControls, setTableControls] = useState({ accounts: defaultTableControls, activity: defaultTableControls })
   const [loading, setLoading] = useState(true)
   const [savingUser, setSavingUser] = useState(false)
   const [savingRoleId, setSavingRoleId] = useState(null)
@@ -188,211 +194,181 @@ function UserManagement() {
     }
   }
 
-  const filteredUsers = users.filter((user) => `${user.name} ${user.email}`.toLowerCase().includes(search.toLowerCase()))
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize))
-  const currentPage = Math.min(page, totalPages)
-  const visibleUsers = filteredUsers.slice((currentPage - 1) * pageSize, currentPage * pageSize)
-  const availableRoles = roles.filter((role) => isSuperAdmin || !privilegedRoles.includes(role.slug) || role.slug === editingUser?.role)
-  const roleCounts = users.reduce((counts, user) => {
-    counts[user.role] = (counts[user.role] ?? 0) + 1
-    return counts
-  }, {})
+  const currentTab = showActivity ? 'activity' : 'accounts'
+  const { search, page, pageSize } = tableControls[currentTab]
+  const query = search.trim().toLowerCase()
+  const entries = showActivity ? activity : users
+  const visibleEntries = entries.filter(entry => {
+    const searchable = showActivity
+      ? [entry.actor_name, entry.actor_role, entry.subject_name, entry.subject_email, actionLabels[entry.action] ?? entry.action, entry.summary]
+      : [entry.name, entry.email]
+    return searchable.join(' ').toLowerCase().includes(query)
+  })
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(visibleEntries.length / pageSize)))
+  const pageEntries = visibleEntries.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
+  function updateTableControls(changes) {
+    setTableControls(current => ({ ...current, [currentTab]: { ...current[currentTab], ...changes } }))
+  }
+
+  const availableRoles = roles.filter((role) => isSuperAdmin || !privilegedRoles.includes(role.slug) || role.slug === editingUser?.role)
   return (
     <div className="role-management">
       {error && !dialogOpen && <p className="role-feedback role-feedback-error" role="alert">{error}</p>}
 
-      <div className="role-access-intro">
-        <span className="role-access-mark"><UserRound size={19} aria-hidden="true" /></span>
-        <div className="role-access-intro-copy">
-          <span>ACCOUNT MANAGEMENT</span>
-          <strong>Users &amp; access</strong>
-        </div>
-        <span className="role-access-intro-count">{users.length} accounts</span>
-      </div>
-
-      <div className="role-share-list" aria-label="Accounts in each role">
-        {roles.map((role) => (
-          <span className="role-custom-tag" key={role.slug}>{role.name} · {roleCounts[role.slug] ?? 0}</span>
-        ))}
-      </div>
-
-      <section className="panel role-table-panel user-access-panel">
-        <div className="role-table-toolbar">
-          <div className="role-table-heading">
-            <UserRound size={17} aria-hidden="true" />
-            <div>
-              <h2>User accounts</h2>
-              <p>Create, update, block, or remove accounts.</p>
-            </div>
-          </div>
-          <div className="role-table-actions">
-            <TablePageSizeSelect value={pageSize} onChange={(value) => { setPageSize(value); setPage(1) }} />
-            <label className="user-search-wrap">
-              <Search size={14} aria-hidden="true" />
-              <input aria-label="Search users" className="user-search" onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search people" type="search" value={search} />
-            </label>
-            <button className="role-primary-button" onClick={startCreateUser} type="button"><Plus size={15} aria-hidden="true" /> Create user</button>
-          </div>
-        </div>
-        {loading ? <p className="role-empty">Loading users…</p> : filteredUsers.length === 0 ? (
-          <p className="role-empty">No matching users.</p>
-        ) : (
-          <div className="role-table-scroll">
-            <table className="role-table user-role-table">
-              <thead>
-                <tr>
-                  <th scope="col">User</th>
-                  <th scope="col">Role</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Created by</th>
-                  <th scope="col">Created date</th>
-                  <th scope="col">Last changed by</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleUsers.map((user) => {
-                  const selectedRole = assignments[user.id] ?? user.role
-                  const protectedUser = !isSuperAdmin && privilegedRoles.includes(user.role)
-                  const protectedRole = !isSuperAdmin && privilegedRoles.includes(selectedRole)
-                  const isSelf = user.id === currentUser.id
-                  const rowBusy = busyUserId === user.id
-
-                  return (
-                    <tr key={user.id}>
-                      <th scope="row">
-                        <span className="role-table-name">{user.name}</span>
-                        <span className="role-table-slug">{user.email}</span>
-                      </th>
-                      <td>
-                        <div className="user-role-editor">
-                          <select
-                            aria-label={`Role for ${user.name}`}
-                            className="role-table-select"
-                            disabled={isSelf || protectedUser}
-                            onChange={(event) => setAssignments((current) => ({ ...current, [user.id]: event.target.value }))}
-                            value={selectedRole}
-                          >
-                            {roles.filter((role) => isSuperAdmin || !privilegedRoles.includes(role.slug) || role.slug === user.role).map((role) => (
-                              <option key={role.slug} value={role.slug}>{role.name}</option>
-                            ))}
-                          </select>
-                          <button aria-label={`Save role for ${user.name}`} className="role-icon-button" disabled={selectedRole === user.role || savingRoleId === user.id || isSelf || protectedUser || protectedRole} onClick={() => saveAssignedRole(user)} title="Save role" type="button"><Check size={14} aria-hidden="true" /></button>
-                        </div>
-                      </td>
-                      <td><span className={`user-status-tag${user.is_active ? ' user-status-active' : ' user-status-blocked'}`}>{user.is_active ? 'Active' : 'Blocked'}</span></td>
-                      <td>{user.created_by ?? 'Self registration'}</td>
-                      <td>{formatDate(user.created_at)}</td>
-                      <td>
-                        <span className="role-table-name">{user.last_changed_by ?? '—'}</span>
-                        <span className="role-table-slug">{user.last_changed_at ? formatDateTime(user.last_changed_at) : 'No later changes'}</span>
-                      </td>
-                      <td>
-                        <div className="role-row-actions">
-                          <button aria-label={`Edit ${user.name}`} className="role-icon-button" disabled={rowBusy || protectedUser} onClick={() => startEditUser(user)} title="Edit user" type="button"><Pencil size={14} aria-hidden="true" /></button>
-                          <button aria-label={`${user.is_active ? 'Block' : 'Unblock'} ${user.name}`} className="role-icon-button" disabled={rowBusy || isSelf || protectedUser} onClick={() => toggleUserStatus(user)} title={user.is_active ? 'Block user' : 'Unblock user'} type="button">
-                            {user.is_active ? <Ban size={14} aria-hidden="true" /> : <CircleCheck size={14} aria-hidden="true" />}
-                          </button>
-                          <button aria-label={`Delete ${user.name}`} className="role-icon-button role-delete-button" disabled={rowBusy || isSelf || protectedUser} onClick={() => deleteUser(user)} title="Delete user" type="button"><Trash2 size={14} aria-hidden="true" /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {!loading && filteredUsers.length > 0 && <TablePagination page={currentPage} pageSize={pageSize} total={filteredUsers.length} onPageChange={setPage} />}
-      </section>
+      <nav className="workspace-tabs" aria-label="User management">
+        <Link to="/users" aria-current={!showActivity ? 'page' : undefined}>Accounts</Link>
+        <Link to="/users?tab=activity" aria-current={showActivity ? 'page' : undefined}>Activity history</Link>
+      </nav>
 
       <section className="panel role-table-panel">
-        <div className="role-table-toolbar">
+        <header className="role-table-toolbar">
           <div className="role-table-heading">
             <UserRound size={17} aria-hidden="true" />
             <div>
-              <h2>Activity history</h2>
-              <p>Every account change stays recorded with the person who made it.</p>
+              <h2>{showActivity ? 'Activity history' : 'User accounts'}</h2>
+              <p>{entries.length} {showActivity ? (entries.length === 1 ? 'event' : 'events') : (entries.length === 1 ? 'account' : 'accounts')}</p>
             </div>
           </div>
-        </div>
-        {loading ? <p className="role-empty">Loading activity…</p> : activity.length === 0 ? (
-          <p className="role-empty">No account changes recorded yet.</p>
+          <div className="admin-toolbar role-table-actions">
+            {!showActivity && <button className="admin-button admin-button-primary" onClick={startCreateUser} type="button"><Plus size={15} aria-hidden="true" /> Create user</button>}
+            <TablePageSizeSelect value={pageSize} onChange={value => updateTableControls({ pageSize: value, page: 1 })} />
+            <TableSearch label={showActivity ? 'Search activity' : 'Search users'} placeholder={showActivity ? 'Search activity' : 'Search people'} value={search} onChange={value => updateTableControls({ search: value, page: 1 })} />
+          </div>
+        </header>
+        {loading ? (
+          <PageDataLoading label={showActivity ? 'Loading activity...' : 'Loading users...'} />
+        ) : visibleEntries.length === 0 ? (
+          <p className="role-empty">{showActivity ? (query ? 'No matching activity.' : 'No account changes recorded yet.') : 'No matching users.'}</p>
         ) : (
-          <div className="role-table-scroll">
-            <table className="role-table user-activity-table">
-              <thead>
-                <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">Performed by</th>
-                  <th scope="col">Action</th>
-                  <th scope="col">Account</th>
-                  <th scope="col">Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activity.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>{formatDateTime(entry.created_at)}</td>
-                    <th scope="row">
-                      <span className="role-table-name">{entry.actor_name}</span>
-                      <span className="role-table-slug">{entry.actor_role}</span>
-                    </th>
-                    <td>{actionLabels[entry.action] ?? entry.action}</td>
-                    <td>
-                      <span className="role-table-name">{entry.subject_name}</span>
-                      <span className="role-table-slug">{entry.subject_email}</span>
-                    </td>
-                    <td>{entry.summary}</td>
+          <div className="admin-table-viewport admin-table-frame">
+            {showActivity ? (
+              <table className="admin-data-table role-table user-activity-table">
+                <thead>
+                  <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Performed by</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Account</th>
+                    <th scope="col">Details</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pageEntries.map((entry) => (
+                    <tr key={entry.id}>
+                      <td>{formatDateTime(entry.created_at)}</td>
+                      <th scope="row">
+                        <span className="role-table-name">{entry.actor_name}</span>
+                        <span className="role-table-slug">{entry.actor_role}</span>
+                      </th>
+                      <td>{actionLabels[entry.action] ?? entry.action}</td>
+                      <td>
+                        <span className="role-table-name">{entry.subject_name}</span>
+                        <span className="role-table-slug">{entry.subject_email}</span>
+                      </td>
+                      <td>{entry.summary}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <table className="admin-data-table role-table user-role-table">
+                <thead>
+                  <tr>
+                    <th scope="col">User</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Created by</th>
+                    <th scope="col">Created date</th>
+                    <th scope="col">Last changed by</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageEntries.map((user) => {
+                    const selectedRole = assignments[user.id] ?? user.role
+                    const protectedUser = !isSuperAdmin && privilegedRoles.includes(user.role)
+                    const protectedRole = !isSuperAdmin && privilegedRoles.includes(selectedRole)
+                    const isSelf = user.id === currentUser.id
+                    const rowBusy = busyUserId === user.id
+              
+                    return (
+                      <tr key={user.id}>
+                        <th scope="row">
+                          <span className="role-table-name">{user.name}</span>
+                          <span className="role-table-slug">{user.email}</span>
+                        </th>
+                        <td>
+                          <div className="user-role-editor">
+                            <select
+                              aria-label={`Role for ${user.name}`}
+                              className="role-table-select"
+                              disabled={isSelf || protectedUser}
+                              onChange={(event) => setAssignments((current) => ({ ...current, [user.id]: event.target.value }))}
+                              value={selectedRole}
+                            >
+                              {roles.filter((role) => isSuperAdmin || !privilegedRoles.includes(role.slug) || role.slug === user.role).map((role) => (
+                                <option key={role.slug} value={role.slug}>{role.name}</option>
+                              ))}
+                            </select>
+                            <button aria-label={`Save role for ${user.name}`} className="role-icon-button" disabled={selectedRole === user.role || savingRoleId === user.id || isSelf || protectedUser || protectedRole} onClick={() => saveAssignedRole(user)} title="Save role" type="button"><Check size={14} aria-hidden="true" /></button>
+                          </div>
+                        </td>
+                        <td><span className={`user-status-tag${user.is_active ? ' user-status-active' : ' user-status-blocked'}`}>{user.is_active ? 'Active' : 'Blocked'}</span></td>
+                        <td>{user.created_by ?? 'Self registration'}</td>
+                        <td>{formatDate(user.created_at)}</td>
+                        <td>
+                          <span className="role-table-name">{user.last_changed_by ?? '—'}</span>
+                          <span className="role-table-slug">{user.last_changed_at ? formatDateTime(user.last_changed_at) : 'No later changes'}</span>
+                        </td>
+                        <td>
+                          <RowActionMenu label={`Actions for ${user.name}`} actions={[
+                            { label: 'Edit user', icon: Pencil, disabled: rowBusy || protectedUser, onSelect: () => startEditUser(user) },
+                            { label: user.is_active ? 'Block user' : 'Unblock user', icon: user.is_active ? Ban : CircleCheck, disabled: rowBusy || isSelf || protectedUser, onSelect: () => toggleUserStatus(user) },
+                            { label: 'Delete user', icon: Trash2, danger: true, disabled: rowBusy || isSelf || protectedUser, onSelect: () => deleteUser(user) },
+                          ]} />
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
+        {!loading && <TablePagination page={currentPage} pageSize={pageSize} total={visibleEntries.length} onPageChange={value => updateTableControls({ page: value })} />}
       </section>
 
       {dialogOpen && (
-        <div className="role-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDialog() }}>
-          <section aria-labelledby="user-dialog-title" aria-modal="true" className="role-dialog" onKeyDown={(event) => { if (event.key === 'Escape') closeDialog() }} role="dialog" tabIndex={-1}>
-            <div className="role-dialog-heading">
-              <span className="role-heading-icon role-heading-icon-green"><UserRound size={16} aria-hidden="true" /></span>
-              <div className="role-heading-copy">
-                <h2 id="user-dialog-title">{editingUser ? 'Edit user' : 'Create user'}</h2>
-                <p>{editingUser ? 'Update account details and role.' : 'Create an account and choose its role.'}</p>
-              </div>
-              <button aria-label="Close dialog" className="role-icon-button" onClick={closeDialog} type="button"><X size={16} aria-hidden="true" /></button>
-            </div>
+        <FormDialog title={editingUser ? 'Edit user' : 'Create user'} saving={savingUser} onClose={closeDialog} onSubmit={saveUser}>
+          <div className="admin-dialog-body">
             {error && <p className="role-feedback role-feedback-error" role="alert">{error}</p>}
-            <form className="role-form" onSubmit={saveUser}>
-              <label className="role-field">
-                <span>Full name</span>
-                <input autoFocus maxLength={255} minLength={2} onChange={(event) => setUserForm((current) => ({ ...current, name: event.target.value }))} required value={userForm.name} />
-              </label>
-              <label className="role-field">
-                <span>Email address</span>
-                <input autoComplete="email" maxLength={255} onChange={(event) => setUserForm((current) => ({ ...current, email: event.target.value }))} required type="email" value={userForm.email} />
-              </label>
-              <label className="role-field">
-                <span>Role</span>
-                <select disabled={editingUser?.id === currentUser.id} onChange={(event) => setUserForm((current) => ({ ...current, role: event.target.value }))} required value={userForm.role}>
-                  {availableRoles.map((role) => <option key={role.slug} value={role.slug}>{role.name}</option>)}
-                </select>
-              </label>
-              <label className="role-field">
-                <span>{editingUser ? 'New password (optional)' : 'Temporary password'}</span>
-                <input autoComplete="new-password" minLength={8} onChange={(event) => setUserForm((current) => ({ ...current, password: event.target.value }))} required={!editingUser} type="password" value={userForm.password} />
-              </label>
-              <div className="role-form-actions">
-                <button className="role-primary-button" disabled={savingUser} type="submit">
-                  {savingUser ? 'Saving…' : editingUser ? 'Save changes' : 'Create user'}
-                </button>
-                <button className="quiet-button" onClick={closeDialog} type="button">Cancel</button>
-              </div>
-            </form>
-          </section>
-        </div>
+            <label className="role-field">
+              <span>Full name</span>
+              <input autoFocus maxLength={255} minLength={2} onChange={(event) => setUserForm((current) => ({ ...current, name: event.target.value }))} required value={userForm.name} />
+            </label>
+            <label className="role-field">
+              <span>Email address</span>
+              <input autoComplete="email" maxLength={255} onChange={(event) => setUserForm((current) => ({ ...current, email: event.target.value }))} required type="email" value={userForm.email} />
+            </label>
+            <label className="role-field">
+              <span>Role</span>
+              <select disabled={editingUser?.id === currentUser.id} onChange={(event) => setUserForm((current) => ({ ...current, role: event.target.value }))} required value={userForm.role}>
+                {availableRoles.map((role) => <option key={role.slug} value={role.slug}>{role.name}</option>)}
+              </select>
+            </label>
+            <label className="role-field">
+              <span>{editingUser ? 'New password (optional)' : 'Temporary password'}</span>
+              <input autoComplete="new-password" minLength={8} onChange={(event) => setUserForm((current) => ({ ...current, password: event.target.value }))} required={!editingUser} type="password" value={userForm.password} />
+            </label>
+          </div>
+          <div className="admin-dialog-footer">
+            <button className="admin-button" disabled={savingUser} onClick={closeDialog} type="button">Cancel</button>
+            <button className="admin-button admin-button-primary" disabled={savingUser} type="submit">
+              {savingUser ? 'Saving…' : editingUser ? 'Save changes' : 'Create user'}
+            </button>
+          </div>
+        </FormDialog>
       )}
     </div>
   )

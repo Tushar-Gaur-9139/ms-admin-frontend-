@@ -1,0 +1,71 @@
+.company-form-section {
+  min-width: 0;
+  margin: 0 0 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.company-form-section legend {
+  padding: 0 6px;
+  color: var(--admin-ink);
+  font-weight: 680;
+}
+
+.company-form-section > :last-child { margin-bottom: 0; }
+.company-form-section input[type='checkbox'] { accent-color: var(--admin-olive); }
+
+.company-logo-dropzone {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 152px;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  border: 1px dashed var(--admin-border-strong);
+  border-radius: 10px;
+  background: var(--admin-surface-muted);
+  padding: 18px 36px;
+  color: var(--admin-olive-hover);
+  text-align: center;
+}
+
+.company-logo-dropzone.is-dragging {
+  border-color: var(--admin-olive);
+  background: var(--admin-olive-soft);
+}
+
+.company-logo-copy { display: grid; min-width: 0; gap: 4px; }
+.company-logo-copy strong { overflow-wrap: anywhere; }
+.company-logo-copy small { color: var(--admin-muted); }
+
+.company-logo-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  color: #a52243;
+}
+.company-logo-remove:not(:disabled):hover { background: #fff1f2; }
+
+.company-logo-preview,
+.company-logo-thumbnail {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: #fff;
+  padding: 4px;
+  object-fit: contain;
+}
+
+.company-logo-preview {
+  width: min(300px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+}
+

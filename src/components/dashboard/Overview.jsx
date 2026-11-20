@@ -1,14 +1,11 @@
 import { metrics } from '../../lib/adminConfig'
+import MetricCard from './MetricCard'
 
 function MetricGrid() {
   return (
     <section className="metric-grid" aria-label="Store metrics">
       {metrics.map((metric) => (
-        <article className="metric-card" key={metric.label}>
-          <p>{metric.label}</p>
-          <strong>{metric.value}</strong>
-          <span>{metric.note}</span>
-        </article>
+        <MetricCard key={metric.label} label={metric.label} value={metric.value} detail={metric.note} />
       ))}
     </section>
   )
@@ -25,7 +22,6 @@ function RecentOrders() {
         <button className="quiet-button" disabled type="button">View all orders</button>
       </div>
       <div className="empty-state">
-        <span className="empty-icon" aria-hidden="true">↗</span>
         <strong>No orders to show yet</strong>
         <p>The storefront and admin workspace will use the same Laravel backend and database.</p>
       </div>

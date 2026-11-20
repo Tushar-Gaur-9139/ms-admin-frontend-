@@ -8,8 +8,13 @@ export function confirmAction({ title, text, confirmButtonText = 'Continue', des
     showCancelButton,
     confirmButtonText,
     cancelButtonText: 'Cancel',
-    confirmButtonColor: destructive ? '#b42318' : '#2860c8',
-    cancelButtonColor: '#64748b',
+    buttonsStyling: false,
+    customClass: {
+      popup: 'admin-confirm-dialog',
+      actions: 'admin-toolbar',
+      confirmButton: `admin-button ${destructive ? 'admin-button-danger' : 'admin-button-primary'}`,
+      cancelButton: 'admin-button',
+    },
     reverseButtons: true,
     focusCancel: showCancelButton,
   })

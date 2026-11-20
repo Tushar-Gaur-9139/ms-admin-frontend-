@@ -1,0 +1,128 @@
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-control,
+.admin-button {
+  min-height: 40px;
+  max-width: 100%;
+  border: 1px solid var(--admin-border-strong);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  padding: 0 12px;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: var(--admin-text-label);
+}
+
+.admin-table-search,
+.admin-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-table-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 40px;
+  color: var(--admin-muted);
+}
+
+.admin-table-search svg { flex: none; }
+.admin-table-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--admin-ink);
+  font: inherit;
+}
+
+.admin-button {
+  justify-content: center;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.admin-button:not(:disabled):hover { background: var(--admin-olive-soft); }
+.admin-button:disabled { opacity: .55; cursor: default; }
+
+.admin-button-primary {
+  border-color: var(--admin-olive);
+  background: var(--admin-olive);
+  color: var(--admin-surface);
+}
+
+.admin-button-primary:not(:disabled):hover { background: var(--admin-olive-hover); }
+.admin-button-danger { border-color: #b42318; background: #b42318; color: var(--admin-surface); }
+.admin-button-danger:not(:disabled):hover { background: #8f1d14; }
+
+.admin-table-search:focus-within,
+.admin-control:focus-visible,
+.admin-button:focus-visible {
+  outline: 2px solid var(--admin-olive);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .admin-toolbar .admin-table-search { flex-basis: 100%; }
+}
+
+.admin-table-viewport {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-color: var(--admin-border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.admin-table-frame {
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+}
+
+.admin-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--admin-surface);
+  color: var(--admin-ink-soft);
+  font-size: var(--admin-text-body);
+  line-height: 1.45;
+  text-align: left;
+}
+
+.admin-data-table :is(th, td) {
+  border-bottom: 1px solid var(--admin-border);
+  padding: var(--table-cell-padding, 12px 14px);
+  vertical-align: middle;
+}
+
+.admin-data-table thead th {
+  background: var(--admin-surface-muted);
+  color: var(--admin-muted);
+  font-size: var(--admin-text-meta);
+  font-weight: 700;
+  letter-spacing: .025em;
+  text-align: inherit;
+}
+
+.admin-data-table tbody th {
+  text-align: inherit;
+}
+
+.admin-data-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.admin-data-table tbody tr:hover > * {
+  background: var(--admin-olive-soft);
+}
+
+.admin-data-table tbody tr.selected-row > * {
+  background: var(--admin-olive-soft);
+}
