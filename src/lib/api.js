@@ -197,23 +197,39 @@ function brandPayload(data, logo) {
   return body
 }
 
+export function catalogImageSrc(url) {
+  return url?.startsWith('/api/v1/catalog-images/') ? `${apiBaseUrl}${url}` : url
+}
+
+function catalogPayload(data, image) {
+  if (!image) return data
+  const body = new FormData()
+  for (const [key, value] of Object.entries(data)) {
+    body.set(key, typeof value === 'boolean' ? Number(value) : value ?? '')
+  }
+  body.set('image', image)
+  return body
+}
+
 export const brandManagementApi = {
   getBrands: () => request('/api/v1/admin/brands'),
   createBrand: (data, logo) => post('/api/v1/admin/brands', brandPayload(data, logo), 'Brand created successfully.'),
   updateBrand: (id, data, logo) => mutate('PUT', `/api/v1/admin/brands/${id}`, brandPayload(data, logo), 'Brand updated successfully.'),
   deleteBrand: (id) => mutate('DELETE', `/api/v1/admin/brands/${id}`, undefined, 'Brand deleted.'),
-  getBrandModels: (brandId, applianceTypeId) => {
-    const qs = applianceTypeId ? `?appliance_type_id=${applianceTypeId}` : ''
-    return request(`/api/v1/admin/brands/${brandId}/models${qs}`)
+  getBrandModels: (brandId, applianceTypeId, { forOrder = false } = {}) => {
+    const params = new URLSearchParams()
+    if (applianceTypeId) params.set('appliance_type_id', applianceTypeId)
+    if (forOrder) params.set('for_order', '1')
+    return request(`/api/v1/admin/brands/${brandId}/models${params.size ? `?${params}` : ''}`)
   },
-  createModel: (brandId, data) => post(`/api/v1/admin/brands/${brandId}/models`, data, 'Model added successfully.'),
-  updateModel: (modelId, data) => mutate('PUT', `/api/v1/admin/models/${modelId}`, data, 'Model updated successfully.'),
+  createModel: (brandId, data, image) => post(`/api/v1/admin/brands/${brandId}/models`, catalogPayload(data, image), 'Model added successfully.'),
+  updateModel: (modelId, data, image) => mutate('PUT', `/api/v1/admin/models/${modelId}`, catalogPayload(data, image), 'Model updated successfully.'),
   deleteModel: (modelId) => mutate('DELETE', `/api/v1/admin/models/${modelId}`, undefined, 'Model deleted.'),
 }
 
 export const inventoryApi = {
-  createApplianceType: (data) => post('/api/v1/admin/inventory/appliance-types', data, 'Appliance type added.'),
-  updateApplianceType: (id, data) => mutate('PUT', `/api/v1/admin/inventory/appliance-types/${id}`, data, 'Product updated.'),
+  createApplianceType: (data, image) => post('/api/v1/admin/inventory/appliance-types', catalogPayload(data, image), 'Appliance type added.'),
+  updateApplianceType: (id, data, image) => mutate('PUT', `/api/v1/admin/inventory/appliance-types/${id}`, catalogPayload(data, image), 'Product updated.'),
   deleteApplianceType: (id) => mutate('DELETE', `/api/v1/admin/inventory/appliance-types/${id}`, undefined, 'Product deleted.'),
   createPartCategory: (data) => post('/api/v1/admin/inventory/part-categories', data, 'Part category added.'),
   getParts: (params = {}) => {

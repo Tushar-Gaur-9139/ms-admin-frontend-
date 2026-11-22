@@ -28,10 +28,18 @@ export const pagePermissions = {
 export const inventoryPages = [
   { id: 'companies', label: 'Companies', path: '/inventory/companies' },
   { id: 'categories', label: 'Products', path: '/inventory/categories' },
-  { id: 'mapping', label: 'Product Mapping', path: '/inventory/product-mapping' },
   { id: 'models', label: 'Models', path: '/inventory/models' },
-  { id: 'parts', label: 'Stock', path: pagePaths.Inventory },
 ]
+
+export const orderPages = [
+  { id: 'new', label: 'New Order', path: '/orders/new' },
+  { id: 'details', label: 'Order Details', path: '/orders/details' },
+]
+
+export function orderPageFromPath(pathname) {
+  const path = pathname.toLowerCase().replace(/\/+$/, '')
+  return orderPages.find(page => page.path === path)
+}
 
 export function inventoryPageFromPath(pathname) {
   const path = pathname.replace(/\/+$/, '')
@@ -39,6 +47,7 @@ export function inventoryPageFromPath(pathname) {
 }
 
 export function pageFromPath(pathname) {
+  if (orderPageFromPath(pathname)) return 'Orders'
   if (inventoryPageFromPath(pathname)) return 'Inventory'
   return Object.entries(pagePaths).find(([, path]) => path === pathname)?.[0] ?? null
 }

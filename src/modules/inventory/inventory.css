@@ -1,3 +1,15 @@
+.product-catalog-shared {
+  margin-bottom: 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: var(--admin-muted);
+  font-size: var(--admin-text-label);
+}
+
+.product-catalog-shared summary { cursor: pointer; font-weight: 650; }
+.product-catalog-shared ul { margin-top: 8px; }
+
 .inventory-catalog {
   --catalog-text: var(--admin-ink);
   --catalog-muted: var(--admin-muted);

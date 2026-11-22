@@ -135,7 +135,10 @@ function AuthScreen({ initialMode = 'login' }) {
           updateField={updateField}
           values={values}
         />
-        <p className="auth-copyright">M.S. Enterprises · Staff administration</p>
+        <footer className="auth-copyright">
+          <img src="/favicon.svg" alt="" width="20" height="20" />
+          <span>M.S. Enterprises · Admin Portal</span>
+        </footer>
       </section>
     </main>
   )

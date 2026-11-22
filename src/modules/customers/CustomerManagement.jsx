@@ -34,6 +34,8 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
+import { canViewPage } from '../../lib/adminConfig'
 import TablePageSizeSelect from '../../components/tables/TablePageSizeSelect'
 import TablePagination from '../../components/tables/TablePagination'
 import { useAuth } from '../../context/AuthContext'
@@ -97,6 +99,11 @@ const emptyForm = {
 
 export default function CustomerManagement() {
   const { user: currentUser } = useAuth()
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { setOrderCustomer } = useOutletContext()
+  const canStartOrder = canViewPage(currentUser, 'Orders')
+  const selectingOrderCustomer = canStartOrder && state?.selectOrderCustomer === true
   const canEditOrDelete = ['admin', 'super_admin'].includes(currentUser?.role)
 
   const [customers, setCustomers] = useState([])
@@ -136,7 +143,6 @@ export default function CustomerManagement() {
   const [editingCustomer, setEditingCustomer] = useState(null)
   const [viewingCustomer, setViewingCustomer] = useState(null)
   const [orderHistoryCustomer, setOrderHistoryCustomer] = useState(null)
-  const [activeOrderCustomer, setActiveOrderCustomer] = useState(null)
   const [formValues, setFormValues] = useState(emptyForm)
   const [savingCustomer, setSavingCustomer] = useState(false)
   const [formErrors, setFormErrors] = useState({})
@@ -257,7 +263,8 @@ export default function CustomerManagement() {
   }
 
   function handleUseForNewOrder(customer) {
-    setActiveOrderCustomer(customer)
+    setOrderCustomer(customer)
+    navigate('/orders/new', { replace: selectingOrderCustomer })
   }
 
   // Handle switching customer type
@@ -547,9 +554,11 @@ export default function CustomerManagement() {
       if (editingCustomer) {
         const response = await customerManagementApi.updateCustomer(editingCustomer.id, payload)
         setCustomers((curr) => curr.map((c) => (c.id === editingCustomer.id ? response.customer : c)))
+        setOrderCustomer(current => current?.id === editingCustomer.id ? response.customer : current)
       } else {
-        await customerManagementApi.createCustomer(payload)
-        loadCustomers()
+        const response = await customerManagementApi.createCustomer(payload)
+        if (selectingOrderCustomer && response.customer) handleUseForNewOrder(response.customer)
+        else loadCustomers()
       }
       closeDialog()
     } catch (err) {
@@ -581,6 +590,7 @@ export default function CustomerManagement() {
     setBusyCustomerId(customer.id)
     try {
       await customerManagementApi.deleteCustomer(customer.id)
+      setOrderCustomer(current => current?.id === customer.id ? null : current)
       setCustomers((curr) => curr.filter((c) => c.id !== customer.id))
       loadCustomers()
     } catch (err) {
@@ -774,6 +784,7 @@ export default function CustomerManagement() {
     setLoading(true)
     try {
       await customerManagementApi.bulkDeleteCustomers(selectedIds)
+      setOrderCustomer(current => current && selectedIds.includes(current.id) ? null : current)
       setSelectedIds([])
       await loadCustomers()
     } catch (err) {
@@ -1066,28 +1077,8 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
         </button>
       </div>
 
-      {/* Active Order Customer Session Banner (Matching Reference) */}
-      {activeOrderCustomer && (
-        <div className="mahatta-active-order-banner">
-          <ShoppingCart size={15} />
-          <span>
-            Active Session: <strong>ORDER FOR {activeOrderCustomer.name || activeOrderCustomer.business_name}</strong>
-          </span>
-          <span className={`mahatta-badge-type badge-${activeOrderCustomer.customer_type}`}>
-            {activeOrderCustomer.customer_type?.toUpperCase()}
-          </span>
-          <span style={{ fontSize: '11px', color: '#656250' }}>
-            ({activeOrderCustomer.customer_code || `MSE${String(activeOrderCustomer.id).padStart(7, '0')}`})
-          </span>
-          <button
-            type="button"
-            className="active-order-clear-btn"
-            onClick={() => setActiveOrderCustomer(null)}
-            title="Dismiss active order customer"
-          >
-            <X size={14} />
-          </button>
-        </div>
+      {selectingOrderCustomer && (
+        <p className="order-customer-instructions">Choose <strong>Start order</strong> from a customer’s actions, or add a new customer.</p>
       )}
 
       {/* Collapsible Filter Panel */}
@@ -1295,7 +1286,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
                         <RowActionMenu label={`Actions for ${c.name || c.business_name}`} actions={[
                           { label: 'View customer', icon: Eye, onSelect: () => setViewingCustomer(c) },
                           { label: 'Order history', icon: History, onSelect: () => setOrderHistoryCustomer(c) },
-                          { label: 'Start order', icon: ShoppingCart, onSelect: () => handleUseForNewOrder(c) },
+                          canStartOrder && { label: 'Start order', icon: ShoppingCart, onSelect: () => handleUseForNewOrder(c) },
                           canEditOrDelete && { label: 'Edit customer', icon: Pencil, onSelect: () => openEditDialog(c) },
                           canEditOrDelete && { label: 'Delete customer', icon: Trash2, danger: true, disabled: busyCustomerId === c.id, onSelect: () => handleDeleteCustomer(c) },
                         ]} />

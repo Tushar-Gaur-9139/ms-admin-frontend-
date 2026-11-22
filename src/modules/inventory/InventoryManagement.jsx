@@ -1,15 +1,19 @@
 import PageDataLoading from '../../components/feedback/PageDataLoading'
+import EmptyState from '../../components/feedback/EmptyState'
 import ProductMapping from './ProductMapping'
-import { Minus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Minus, Package, Pencil, Plus, Trash2 } from 'lucide-react'
 import RowActionMenu from '../../components/tables/RowActionMenu'
 import TablePagination from '../../components/tables/TablePagination'
 import TablePageSizeSelect from '../../components/tables/TablePageSizeSelect'
+import TableSearch from '../../components/tables/TableSearch'
 import useTablePagination from '../../components/tables/useTablePagination'
 import FormDialog from '../../components/dialogs/FormDialog'
 import { confirmAction } from '../../lib/confirmAction'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '../../context/AuthContext'
-import { brandManagementApi, inventoryApi } from '../../lib/api'
+import { brandManagementApi, catalogImageSrc, inventoryApi } from '../../lib/api'
+import { ImageUploadField } from '../products/CompanyLogoField'
+import CatalogThumbnail from '../../components/CatalogThumbnail'
 import BrandManagement from '../products/BrandManagement'
 
 import InventoryCatalog from './InventoryCatalog'
@@ -435,21 +439,38 @@ function StockModal({ part, onClose, onSave }) {
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-function ClassificationPanel({ applianceTypes, partCategories, canManage, onSave }) {
+function ClassificationPanel({ applianceTypes, brands, canManage, onSave }) {
   const [kind, setKind] = useState('')
   const [name, setName] = useState('')
   const [typeId, setTypeId] = useState('')
+  const [companyId, setCompanyId] = useState('')
+  const [existingProductId, setExistingProductId] = useState('')
+  const [image, setImage] = useState(null)
+  const savedImage = applianceTypes.find(product => String(product.id) === (existingProductId || typeId))?.image_url
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState('')
-  const pagination = useTablePagination(applianceTypes)
-  const columnCount = canManage ? 3 : 2
-  const sharedCategories = partCategories.filter(category => category.appliance_type_id == null)
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const companiesByProduct = new Map()
+  for (const brand of brands) {
+    for (const product of brand.appliance_types ?? []) {
+      const companies = companiesByProduct.get(product.id) ?? []
+      companiesByProduct.set(product.id, [...companies, brand.name])
+    }
+  }
+  const matchingProducts = applianceTypes.filter(product => product.name.toLowerCase().includes(query)
+    || companiesByProduct.get(product.id)?.some(company => company.toLowerCase().includes(query)))
+  const pagination = useTablePagination(matchingProducts)
+  const columnCount = canManage ? 4 : 3
 
   function openForm(nextKind, product) {
     setName(nextKind === 'edit product' ? product.name : '')
     setTypeId(product ? String(product.id) : '')
+    setCompanyId('')
+    setExistingProductId('')
+    setImage(null)
     setError('')
     setKind(nextKind)
   }
@@ -460,11 +481,14 @@ function ClassificationPanel({ applianceTypes, partCategories, canManage, onSave
     setError('')
     try {
       if (kind === 'appliance type') {
-        await inventoryApi.createApplianceType({ name: name.trim() })
-      } else if (kind === 'edit product') {
-        await inventoryApi.updateApplianceType(typeId, { name: name.trim() })
+        const brand_id = Number(companyId)
+        if (existingProductId) {
+          await inventoryApi.createApplianceType({ existing_product_id: Number(existingProductId), brand_id })
+        } else {
+          await inventoryApi.createApplianceType({ name: name.trim(), brand_id }, image)
+        }
       } else {
-        await inventoryApi.createPartCategory({ name: name.trim(), appliance_type_id: Number(typeId) })
+        await inventoryApi.updateApplianceType(typeId, { name: name.trim() }, image)
       }
       setKind('')
       onSave()
@@ -491,60 +515,79 @@ function ClassificationPanel({ applianceTypes, partCategories, canManage, onSave
   }
 
   return (
-    <>
-      <div className="admin-toolbar classification-toolbar">
-        <h3>Global product catalog</h3>
-        <TablePageSizeSelect value={pagination.pageSize} onChange={pagination.changePageSize} />
-        {canManage && <div className="admin-toolbar customer-intro-actions">
-          <button type="button" className="admin-button admin-button-primary" onClick={() => openForm('appliance type')}>Add product</button>
-          <button type="button" className="admin-button" disabled={!applianceTypes.length} onClick={() => openForm('part category')}>Add Part Category</button>
-        </div>}
-      </div>
+    <section className="panel role-table-panel">
+      <header className="role-table-toolbar">
+        <div className="role-table-heading"><div>
+          <h2>Product catalog</h2>
+          <p>{applianceTypes.length} {applianceTypes.length === 1 ? 'product' : 'products'}</p>
+        </div></div>
+        <div className="admin-toolbar role-table-actions">
+          <TableSearch label="Search products or companies" value={search} onChange={value => { setSearch(value); pagination.setPage(1) }} />
+          <TablePageSizeSelect value={pagination.pageSize} onChange={pagination.changePageSize} />
+          {canManage && <>
+            <button type="button" className="admin-button admin-button-primary" onClick={() => openForm('appliance type')}><Plus size={16} aria-hidden="true" /> Add product</button>
+          </>}
+        </div>
+      </header>
       {actionError && <p className="role-feedback role-feedback-error" role="alert">{actionError}</p>}
       <div className="admin-table-viewport admin-table-frame">
         <table className="admin-data-table">
-          <thead><tr><th scope="col">Product</th><th scope="col">Part categories</th>{canManage && <th scope="col">Actions</th>}</tr></thead>
+          <thead><tr><th scope="col">Image</th><th scope="col">Product</th><th scope="col">Companies</th>{canManage && <th scope="col">Actions</th>}</tr></thead>
           <tbody>
             {pagination.pageItems.map(type => (
               <tr key={type.id}>
-                <td>{type.name}</td>
-                <td>{partCategories.filter(category => category.appliance_type_id === type.id).map(category => category.name).join(', ') || '—'}</td>
+                <td><CatalogThumbnail image={type.image_url} name={type.name} /></td>
+                <th scope="row"><span className="role-table-name">{type.name}</span></th>
+                <td>{companiesByProduct.get(type.id)?.join(', ') || 'Unassigned'}</td>
                 {canManage && <td><RowActionMenu label={`Actions for ${type.name}`} actions={[
                   { label: 'Edit product', icon: Pencil, onSelect: () => openForm('edit product', type) },
-                  { label: 'Add part category', icon: Plus, onSelect: () => openForm('part category', type) },
                   { label: 'Delete product', icon: Trash2, danger: true, disabled: deleting, onSelect: () => deleteProduct(type) },
                 ]} /></td>}
               </tr>
             ))}
-            {!applianceTypes.length && <tr><td colSpan={columnCount}>No products have been added.</td></tr>}
+            {!matchingProducts.length && <tr><td colSpan={columnCount}><EmptyState
+              icon={Package}
+              title={query ? 'No matching products' : 'No products yet'}
+              description={query ? 'Try a different product or company name.' : canManage ? 'Add a product and link it to a company.' : undefined}
+            /></td></tr>}
           </tbody>
-          {!!sharedCategories.length && <tfoot><tr><th scope="row">All products</th><td colSpan={columnCount - 1}>{sharedCategories.map(category => category.name).join(', ')}</td></tr></tfoot>}
         </table>
       </div>
-      <TablePagination page={pagination.page} pageSize={pagination.pageSize} total={pagination.total} onPageChange={pagination.setPage} />
+      {matchingProducts.length > 0 && <TablePagination page={pagination.page} pageSize={pagination.pageSize} total={pagination.total} onPageChange={pagination.setPage} />}
       {kind && (
-        <FormDialog title={kind === 'appliance type' ? 'Add global product' : kind === 'edit product' ? 'Edit product' : 'Add part category'} saving={saving} onClose={() => setKind('')} onSubmit={save}>
+        <FormDialog title={kind === 'appliance type' ? 'Add product' : 'Edit product'} saving={saving} onClose={() => setKind('')} onSubmit={save}>
           <div className="admin-dialog-body">
-            {kind === 'part category' && <label className="form-group">
+            {kind === 'appliance type' && <label className="form-group">
+              Company
+              <select className="form-control" value={companyId} onChange={event => setCompanyId(event.target.value)} required>
+                <option value="">Select a company</option>
+                {brands.map(brand => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+              </select>
+              {!brands.length && <small className="form-hint">Add an active company before creating a product.</small>}
+            </label>}
+            {kind === 'appliance type' && <label className="form-group">
               Product
-              <select className="form-control" value={typeId} onChange={event => setTypeId(event.target.value)} required>
-                <option value="">Select a product</option>
+              <select className="form-control" value={existingProductId} onChange={event => setExistingProductId(event.target.value)}>
+                <option value="">Create a new product</option>
                 {applianceTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
               </select>
             </label>}
-            <label className="form-group">
+            {!existingProductId && <><label className="form-group">
               Name
               <input className="form-control" value={name} onChange={event => setName(event.target.value)} maxLength={100} required />
             </label>
+            <ImageUploadField label="Product image" file={image} savedImage={catalogImageSrc(savedImage)} onFileChange={setImage} disabled={saving} />
+            </>}
+            {existingProductId && savedImage && <img className="company-logo-preview" src={catalogImageSrc(savedImage)} alt="Product image preview" />}
             {error && <p className="field-error" role="alert">{error}</p>}
           </div>
           <div className="admin-dialog-footer">
             <button type="button" className="admin-button" disabled={saving} onClick={() => setKind('')}>Cancel</button>
-            <button type="submit" className="admin-button admin-button-primary" disabled={saving || !name.trim()}>{saving ? 'Saving…' : 'Save'}</button>
+            <button type="submit" className="admin-button admin-button-primary" disabled={saving || (!existingProductId && !name.trim()) || (kind === 'appliance type' && !companyId)}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </FormDialog>
       )}
-    </>
+    </section>
   )
 }
 
@@ -688,7 +731,7 @@ function InventoryRecords({ canManage, showCategories }) {
       {showCategories ? (
         loading && !applianceTypes.length
           ? <PageDataLoading label="Loading appliance types..." />
-          : <ClassificationPanel applianceTypes={applianceTypes} partCategories={partCategories} canManage={canManage} onSave={() => loadParts(page)} />
+          : <ClassificationPanel applianceTypes={applianceTypes} brands={brands} canManage={canManage} onSave={() => loadParts(page)} />
       ) : (
         <InventoryCatalog
           data={data}

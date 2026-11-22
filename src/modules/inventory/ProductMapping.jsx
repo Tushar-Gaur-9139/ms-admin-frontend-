@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
 import { ListChecks, Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import PageDataLoading from '../../components/feedback/PageDataLoading'
 import RowActionMenu from '../../components/tables/RowActionMenu'
-import TableSearch from '../../components/tables/TableSearch'
-import TablePagination from '../../components/tables/TablePagination'
 import TablePageSizeSelect from '../../components/tables/TablePageSizeSelect'
+import TablePagination from '../../components/tables/TablePagination'
+import TableSearch from '../../components/tables/TableSearch'
 import useTablePagination from '../../components/tables/useTablePagination'
 import { brandManagementApi } from '../../lib/api'
 import { confirmAction } from '../../lib/confirmAction'
@@ -78,7 +78,7 @@ export default function ProductMapping({ canManage }) {
 
       {loading ? <PageDataLoading label="Loading company mappings..." /> : error ? <p role="alert" className="role-feedback role-feedback-error">{error}</p> : (
         <>
-          {canManage && !products.length && <p>Add a global product on the <Link to="/inventory/categories">Products</Link> page to start mapping.</p>}
+          {canManage && !products.length && <p>Add  product on the <Link to="/inventory/categories">Products</Link> page to start mapping.</p>}
           {actionError && <p role="alert" className="role-feedback role-feedback-error">{actionError}</p>}
           <div className="admin-table-viewport admin-table-frame">
             <table className="admin-data-table">

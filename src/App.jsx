@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import GuestOnly from './components/auth/GuestOnly'
 import RequireAuth from './components/auth/RequireAuth'
 import RequirePermission from './components/auth/RequirePermission'
@@ -12,9 +13,20 @@ import CustomerManagement from './modules/customers/CustomerManagement'
 import ReportManagement from './modules/reports/ReportManagement'
 import BrandManagement from './modules/products/BrandManagement'
 import InventoryManagement from './modules/inventory/InventoryManagement'
-import { inventoryPages } from './lib/adminConfig'
+import NewOrder from './modules/orders/NewOrder'
+import { inventoryPageFromPath, inventoryPages, orderPageFromPath, orderPages, pageFromPath } from './lib/adminConfig'
 
 function App() {
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    const path = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+    const authPages = { '/login': 'Sign in', '/reset-password': 'Reset password' }
+    const page = authPages[path] ?? inventoryPageFromPath(path)?.label ?? orderPageFromPath(path)?.label ?? pageFromPath(path)
+    const brand = 'M.S. Enterprises Admin'
+    document.title = page ? `${page} | ${brand}` : brand
+  }, [pathname])
+
   return (
     <Routes>
       <Route element={<GuestOnly />}>
@@ -28,12 +40,17 @@ function App() {
             <Route index element={<Overview />} />
           </Route>
           <Route element={<RequirePermission page="Orders" />}>
-            <Route path="orders" element={<ComingSoon page="Orders" />} />
+            <Route path="/orders" element={<Navigate replace to="/orders/details" />} />
+            {orderPages.map(({ id, label, path }) => (
+              <Route key={id} path={path} element={id === 'new' ? <NewOrder /> : <ComingSoon page={label} />} />
+            ))}
           </Route>
           <Route element={<RequirePermission page="Products" />}>
             <Route path="products" element={<BrandManagement />} />
           </Route>
           <Route element={<RequirePermission page="Inventory" />}>
+            <Route path="/inventory" element={<Navigate replace to="/inventory/categories" />} />
+            <Route path="/inventory/product-mapping" element={<Navigate replace to="/inventory/categories" />} />
             {inventoryPages.map(({ id, path }) => (
               <Route key={id} path={path} element={<InventoryManagement key={id} section={id} />} />
             ))}

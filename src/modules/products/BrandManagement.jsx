@@ -3,59 +3,27 @@ import TablePagination from '../../components/tables/TablePagination'
 import TablePageSizeSelect from '../../components/tables/TablePageSizeSelect'
 import useTablePagination from '../../components/tables/useTablePagination'
 import PageDataLoading from '../../components/feedback/PageDataLoading'
-import { ArrowUpRight, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Building2, Package, Pencil, Plus, Trash2 } from 'lucide-react'
+import EmptyState from '../../components/feedback/EmptyState'
 import FormDialog from '../../components/dialogs/FormDialog'
 import { confirmAction } from '../../lib/confirmAction'
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { brandLogoSrc, brandManagementApi } from '../../lib/api'
-import CompanyLogoField from './CompanyLogoField'
+import { brandManagementApi, catalogImageSrc } from '../../lib/api'
+import BrandCard from './BrandCard'
+import CompanyLogoField, { ImageUploadField } from './CompanyLogoField'
+import CatalogThumbnail from '../../components/CatalogThumbnail'
 
 // ─── QC Badge ───────────────────────────────────────────────────────────────
-function BrandCard({ brand, onEdit, onDelete, onViewModels, isSelected }) {
-  const logo = brandLogoSrc(brand.logo_url)
-  return (
-    <article className={`brand-card${isSelected ? ' brand-card-selected' : ''}`}>
-      <header className="brand-card-header">
-        {logo && <img key={logo} src={logo} alt="" className="company-logo-thumbnail" loading="lazy" onError={event => { event.currentTarget.hidden = true }} />}
-        <div className="brand-card-info">
-          <h3>{brand.name}</h3>
-          <span className="brand-short-code">{brand.short_code}</span>
-        </div>
-        <span className={`status-pill ${brand.is_active ? 'status-pill-active' : 'status-pill-inactive'}`}>{brand.is_active ? 'Active' : 'Inactive'}</span>
-      </header>
-
-      <dl className="brand-card-stats">
-        <div><dt>Models</dt><dd>{brand.appliance_models_count ?? 0}</dd></div>
-        <div><dt>Spare parts</dt><dd>{brand.spare_parts_count ?? 0}</dd></div>
-      </dl>
-
-      {!!brand.appliance_types?.length && (
-        <ul className="brand-appliance-tags" aria-label="Appliance types">
-          {brand.appliance_types.map(type => <li key={type.id}>{type.name}</li>)}
-        </ul>
-      )}
-
-      <footer className="brand-card-actions">
-        <button type="button" className="brand-model-button" aria-haspopup="dialog" onClick={() => onViewModels(brand)}>
-          View models <ArrowUpRight size={15} aria-hidden="true" />
-        </button>
-        <RowActionMenu label={`Actions for ${brand.name}`} actions={[
-          onEdit && { label: 'Edit company', icon: Pencil, onSelect: () => onEdit(brand) },
-          onDelete && { label: 'Delete company', icon: Trash2, danger: true, onSelect: () => onDelete(brand) },
-        ]} />
-      </footer>
-    </article>
-  )
-}
-
-function ModelRow({ model, onEdit, onDelete }) {
+function ModelRow({ model, onEdit, onDelete, showCompany }) {
   return (
     <tr>
+      <td><CatalogThumbnail image={model.image_url} name={model.model_number} /></td>
       <td><code className="model-code">{model.model_number}</code></td>
       <td>{model.model_name || <span className="text-muted">—</span>}</td>
+      {showCompany && <td>{model.companyName}</td>}
       <td>{model.appliance_type ? <span className="appliance-tag">{model.appliance_type.name}</span> : '—'}</td>
       <td>{model.series_year || '—'}</td>
-      <td>{model.serial_prefix ? <code>{model.serial_prefix}</code> : '—'}</td>
+      <td>{model.serial_number || model.serial_prefix ? <code>{model.serial_number || model.serial_prefix}</code> : '—'}</td>
       <td>
         {model.serial_range_start && model.serial_range_end
           ? <code style={{ fontSize: 11 }}>{model.serial_range_start} – {model.serial_range_end}</code>
@@ -230,12 +198,16 @@ function ModelModal({ model, brand, applianceTypes, onClose, onSave }) {
     model_name: model?.model_name || '',
     series_year: model?.series_year || '',
     serial_prefix: model?.serial_prefix || '',
+    serial_number: model?.serial_number || '',
+    purchase_price: model?.purchase_price ?? '',
+    sale_price: model?.sale_price ?? '',
     serial_range_start: model?.serial_range_start || '',
     serial_range_end: model?.serial_range_end || '',
     is_active: model?.is_active ?? true,
   })
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState({})
+  const [image, setImage] = useState(null)
 
   const set = (key, val) => setForm(f => ({ ...f, [key]: val }))
 
@@ -246,13 +218,13 @@ function ModelModal({ model, brand, applianceTypes, onClose, onSave }) {
     try {
       let res
       if (isEdit) {
-        res = await brandManagementApi.updateModel(model.id, form)
+        res = await brandManagementApi.updateModel(model.id, form, image)
       } else {
-        res = await brandManagementApi.createModel(brand.id, form)
+        res = await brandManagementApi.createModel(brand.id, form, image)
       }
       onSave(res.model)
     } catch (err) {
-      if (err?.errors) setErrors(err.errors)
+      setErrors(err.errors ?? { form: [err.message] })
     } finally {
       setSaving(false)
     }
@@ -261,19 +233,39 @@ function ModelModal({ model, brand, applianceTypes, onClose, onSave }) {
   return (
     <FormDialog title={isEdit ? 'Edit model' : `Add model for ${brand?.name}`} saving={saving} onClose={onClose} onSubmit={handleSubmit}>
       <div className="admin-dialog-body">
+        {errors.form && <p className="field-error" role="alert">{errors.form[0]}</p>}
+        <div className="form-row-2">
+          <label className="form-group">
+            Purchase price (₹)
+            <input className="form-control" type="number" min="0" max="9999999999.99" step="0.01" value={form.purchase_price} onChange={e => set('purchase_price', e.target.value)} />
+            {errors.purchase_price && <span className="field-error">{errors.purchase_price[0]}</span>}
+          </label>
+          <label className="form-group">
+            Selling price (₹)
+            <input className="form-control" type="number" min="0" max="9999999999.99" step="0.01" value={form.sale_price} onChange={e => set('sale_price', e.target.value)} />
+            {errors.sale_price && <span className="field-error">{errors.sale_price[0]}</span>}
+          </label>
+        </div>
+        <label className="form-group">
+          Serial number
+          <input className="form-control" maxLength={100} value={form.serial_number} onChange={e => set('serial_number', e.target.value)} />
+          {errors.serial_number && <span className="field-error">{errors.serial_number[0]}</span>}
+        </label>
+        <ImageUploadField label="Model image" file={image} savedImage={catalogImageSrc(model?.image_url)} onFileChange={setImage} disabled={saving} serverError={errors.image?.[0]} />
         <div className="form-row-2">
           <div className="form-group">
-            <label>Appliance Type <span className="req">*</span></label>
+            <label>Product <span className="req">*</span></label>
             <select
               value={form.appliance_type_id}
               onChange={e => set('appliance_type_id', parseInt(e.target.value))}
               className="form-control" required
             >
-              <option value="">Select appliance</option>
+              <option value="">Select a product</option>
               {applianceTypes.map(at => (
                 <option key={at.id} value={at.id}>{at.name}</option>
               ))}
             </select>
+            {errors.appliance_type_id && <span className="field-error">{errors.appliance_type_id[0]}</span>}
           </div>
           <div className="form-group">
             <label>Model Number <span className="req">*</span></label>
@@ -401,6 +393,7 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
   const [brands, setBrands] = useState([])
   const [applianceTypes, setApplianceTypes] = useState([])
   const [loading, setLoading] = useState(true)
+  const [brandsError, setBrandsError] = useState('')
   const [selectedBrand, setSelectedBrand] = useState(null)
   const [models, setModels] = useState([])
   const [modelsLoading, setModelsLoading] = useState(false)
@@ -408,7 +401,12 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
   const [modelsError, setModelsError] = useState('')
   const latestModelsRequest = useRef(0)
   const companiesPagination = useTablePagination(brands)
-  const modelsPagination = useTablePagination(models)
+  const visibleModels = modelsOnly ? models.filter(model =>
+    (!selectedBrand || model.companyId === selectedBrand.id) &&
+    (!filterAppliance || String(model.appliance_type_id) === filterAppliance)
+  ) : models
+  const modelsPagination = useTablePagination(visibleModels)
+  const modelColumnCount = modelsOnly ? 10 : 9
 
   // Modals
   const [showBrandModal, setShowBrandModal] = useState(false)
@@ -424,26 +422,16 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
     setTimeout(() => setToast(null), 3500)
   }
 
-  const loadBrands = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await brandManagementApi.getBrands()
-      setBrands(res.brands || [])
-      setApplianceTypes(res.appliance_types || [])
-    } catch {
-      showToast('Failed to load brands.', 'error')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  const loadModels = useCallback(async (brand, applianceTypeId = '') => {
+  const loadModels = useCallback(async (companies, applianceTypeId = '') => {
     const requestId = ++latestModelsRequest.current
     setModelsLoading(true)
     setModelsError('')
     try {
-      const res = await brandManagementApi.getBrandModels(brand.id, applianceTypeId || null)
-      if (requestId === latestModelsRequest.current) setModels(res.models || [])
+      const results = await Promise.all(companies.map(async company => {
+        const res = await brandManagementApi.getBrandModels(company.id, applianceTypeId || null)
+        return (res.models || []).map(model => ({ ...model, companyId: company.id, companyName: company.name }))
+      }))
+      if (requestId === latestModelsRequest.current) setModels(results.flat())
     } catch (failure) {
       if (requestId === latestModelsRequest.current) setModelsError(failure.message)
     } finally {
@@ -451,13 +439,33 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
     }
   }, [])
 
+  const loadBrands = useCallback(async () => {
+    setLoading(true)
+    setBrandsError('')
+    if (modelsOnly) setModelsError('')
+    try {
+      const res = await brandManagementApi.getBrands()
+      const companies = res.brands || []
+      setBrands(companies)
+      setApplianceTypes(res.appliance_types || [])
+      if (modelsOnly) await loadModels(companies)
+    } catch {
+      if (modelsOnly) setModelsError('Failed to load companies.')
+      else setBrandsError('Could not load the directory.')
+    } finally {
+      setLoading(false)
+    }
+  }, [loadModels, modelsOnly])
+
   useEffect(() => { loadBrands() }, [loadBrands])
 
   const handleSelectBrand = (brand) => {
     setSelectedBrand(brand)
-    setFilterAppliance('')
     modelsPagination.setPage(1)
-    loadModels(brand)
+    if (!modelsOnly && brand) {
+      setFilterAppliance('')
+      loadModels([brand])
+    }
   }
 
   const closeModelRegistry = () => {
@@ -469,7 +477,7 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
   const handleFilterAppliance = (atId) => {
     setFilterAppliance(atId)
     modelsPagination.setPage(1)
-    if (selectedBrand) loadModels(selectedBrand, atId)
+    if (!modelsOnly && selectedBrand) loadModels([selectedBrand], atId)
   }
 
   const handleBrandSaved = (brand) => {
@@ -485,22 +493,27 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
   }
 
   const handleDeleteBrand = async (brand) => {
-    const confirmation = await confirmAction({ title: 'Delete company?', text: brand.name, confirmButtonText: 'Delete', destructive: true })
+    const confirmation = await confirmAction({
+      title: 'Delete company and inventory?',
+      text: `${brand.name}, its models, spare parts, and products used only by this company will be permanently deleted. Shared products will be kept.`,
+      confirmButtonText: 'Delete company',
+      destructive: true,
+    })
     if (!confirmation.isConfirmed) return
     try {
       await brandManagementApi.deleteBrand(brand.id)
       setBrands(prev => prev.filter(b => b.id !== brand.id))
       if (selectedBrand?.id === brand.id) { setSelectedBrand(null); setModels([]) }
-      showToast('Brand deleted.')
+      showToast('Company and its inventory deleted.')
     } catch (err) {
-      showToast(err?.message || 'Cannot delete brand.', 'error')
+      showToast(err?.message || 'Cannot delete company.', 'error')
     }
   }
 
   const handleModelSaved = () => {
     setShowModelModal(false)
     setEditingModel(null)
-    loadModels(selectedBrand, filterAppliance)
+    if (!modelsOnly) loadModels([selectedBrand], filterAppliance)
     loadBrands()
     showToast(editingModel ? 'Model updated!' : 'Model added!')
   }
@@ -512,17 +525,31 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
     showToast('Model deleted.')
   }
 
+  const formBrand = editingModel ? brands.find(brand => brand.id === editingModel.companyId) : selectedBrand
   const mappedApplianceTypes = applianceTypes.filter(type => selectedBrand?.appliance_types?.some(item => item.id === type.id))
-  const modelFormTypes = editingModel?.appliance_type && !mappedApplianceTypes.some(type => type.id === editingModel.appliance_type.id)
-    ? [...mappedApplianceTypes, editingModel.appliance_type]
-    : mappedApplianceTypes
+  const formMappedTypes = applianceTypes.filter(type => formBrand?.appliance_types?.some(item => item.id === type.id))
+  const modelFormTypes = editingModel?.appliance_type && !formMappedTypes.some(type => type.id === editingModel.appliance_type.id)
+    ? [...formMappedTypes, editingModel.appliance_type]
+    : formMappedTypes
+  const registryLoading = modelsLoading || (modelsOnly && loading)
 
-  const modelRegistry = selectedBrand && (
+  const modelRegistry = (modelsOnly || selectedBrand) && (
     <div className={modelsOnly ? 'model-registry-panel' : 'admin-dialog-body model-registry-panel'}>
       <div className="model-registry-header">
-        <p aria-live="polite">{modelsLoading ? 'Loading models…' : modelsError ? 'Models unavailable' : `${models.length} ${models.length === 1 ? 'model' : 'models'}`}</p>
+        <p aria-live="polite">{registryLoading ? 'Loading models…' : modelsError ? 'Models unavailable' : `${visibleModels.length} ${visibleModels.length === 1 ? 'model' : 'models'}`}</p>
         <div className="admin-toolbar">
-              <TablePageSizeSelect value={modelsPagination.pageSize} onChange={modelsPagination.changePageSize} />
+          {modelsOnly && (
+            <select
+              aria-label="Filter models by company"
+              className="admin-control"
+              value={selectedBrand?.id ?? ''}
+              disabled={loading && !brands.length}
+              onChange={event => handleSelectBrand(brands.find(brand => String(brand.id) === event.target.value) ?? null)}
+            >
+              <option value="">All Companies</option>
+              {brands.map(brand => <option value={brand.id} key={brand.id}>{brand.name}</option>)}
+            </select>
+          )}
           <select
             aria-label="Filter models by appliance"
             value={filterAppliance}
@@ -535,7 +562,8 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
               <option key={at.id} value={at.id}>{at.name}</option>
             ))}
           </select>
-          {canManage && <button
+          <TablePageSizeSelect value={modelsPagination.pageSize} onChange={modelsPagination.changePageSize} />
+          {canManage && selectedBrand && <button
             type="button"
             className="admin-button admin-button-primary"
               disabled={!mappedApplianceTypes.length}
@@ -544,34 +572,41 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
             <Plus size={16} aria-hidden="true" /> Add model
           </button>}
         </div>
-        {canManage && !mappedApplianceTypes.length && <small className="form-hint">Map products to this company under Product Mapping before adding models.</small>}
+        {canManage && selectedBrand && !mappedApplianceTypes.length && <small className="form-hint">Map products to this company under Product Mapping before adding models.</small>}
       </div>
 
       <div className="admin-table-viewport admin-table-frame">
         <table className="admin-data-table model-registry-table">
           <thead>
             <tr>
+              <th>Image</th>
               <th>Model Number</th>
               <th>Model Name</th>
+              {modelsOnly && <th>Company</th>}
               <th>Appliance</th>
               <th>Series</th>
-              <th>Serial Prefix</th>
+              <th>Serial Number / Prefix</th>
               <th>Serial Range</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {modelsLoading ? (
-              <tr><td colSpan={8}><PageDataLoading compact label="Loading models..." /></td></tr>
+            {registryLoading ? (
+              <tr><td colSpan={modelColumnCount}><PageDataLoading compact label="Loading models..." /></td></tr>
             ) : modelsError ? (
-              <tr><td colSpan={8}><p role="alert">{modelsError}</p><button type="button" className="admin-button" onClick={() => loadModels(selectedBrand, filterAppliance)}>Retry</button></td></tr>
-            ) : models.length === 0 ? (
-              <tr><td colSpan={8} className="text-center text-muted">{filterAppliance ? 'No models for this appliance.' : 'No models registered for this company.'}</td></tr>
+              <tr><td colSpan={modelColumnCount}><p role="alert">{modelsError}</p><button type="button" className="admin-button" onClick={() => modelsOnly ? loadBrands() : loadModels([selectedBrand], filterAppliance)}>Retry</button></td></tr>
+            ) : visibleModels.length === 0 ? (
+              <tr><td colSpan={modelColumnCount}><EmptyState
+                icon={Package}
+                title={filterAppliance ? 'No matching models' : 'No models yet'}
+                description={filterAppliance ? 'Try choosing a different appliance.' : canManage ? 'Choose a company and add a model for one of its products.' : undefined}
+              /></td></tr>
             ) : modelsPagination.pageItems.map(m => (
               <ModelRow
                 key={m.id}
                 model={m}
+                showCompany={modelsOnly}
                 onEdit={canManage ? m => { setEditingModel(m); setShowModelModal(true) } : undefined}
                 onDelete={canManage ? setModelToDelete : undefined}
               />
@@ -579,7 +614,7 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
           </tbody>
         </table>
       </div>
-      {!modelsLoading && !modelsError && <TablePagination page={modelsPagination.page} pageSize={modelsPagination.pageSize} total={modelsPagination.total} onPageChange={modelsPagination.setPage} />}
+      {!registryLoading && !modelsError && visibleModels.length > 0 && <TablePagination page={modelsPagination.page} pageSize={modelsPagination.pageSize} total={modelsPagination.total} onPageChange={modelsPagination.setPage} />}
     </div>
   )
 
@@ -594,19 +629,7 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
 
       {modelsOnly ? (
         <section className="panel role-table-panel model-registry-page" aria-label="Model registry">
-          <div className="admin-toolbar">
-            <label htmlFor="model-company">Company</label>
-            <select id="model-company" className="admin-control" value={selectedBrand?.id ?? ''} disabled={loading && !brands.length} onChange={event => {
-              const company = brands.find(brand => String(brand.id) === event.target.value)
-              if (company) handleSelectBrand(company)
-              else closeModelRegistry()
-            }}>
-              <option value="">Select a company</option>
-              {brands.map(brand => <option value={brand.id} key={brand.id}>{brand.name}</option>)}
-            </select>
-          </div>
-          {loading && !brands.length ? <PageDataLoading label="Loading companies..." /> : modelRegistry ||
-            <p className="role-empty">{brands.length ? 'Select a company to view its models.' : 'Add a company before registering models.'}</p>}
+          {modelRegistry}
         </section>
       ) : (
         <>
@@ -615,8 +638,8 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
               <strong>{embedded ? 'Company directory' : 'Brand directory'}</strong>
             </div>
             <div className="role-access-intro-count">{brands.length} {embedded ? (brands.length === 1 ? 'company' : 'companies') : (brands.length === 1 ? 'brand' : 'brands')}</div>
-            <TablePageSizeSelect value={companiesPagination.pageSize} onChange={companiesPagination.changePageSize} />
-            {canManage && <button
+            {brands.length > 0 && <TablePageSizeSelect value={companiesPagination.pageSize} onChange={companiesPagination.changePageSize} />}
+            {canManage && brands.length > 0 && <button
               className="admin-button admin-button-primary"
               style={{ marginLeft: 12 }}
               onClick={() => { setEditingBrand(null); setShowBrandModal(true) }}
@@ -626,14 +649,24 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
           </div>
 
           {/* Brand Cards Grid */}
-          <div className="brands-grid">
-            {loading && !brands.length ? (
-              <PageDataLoading label={embedded ? "Loading companies..." : "Loading brands..."} />
-            ) : brands.length === 0 ? (
-              <div className="empty-state">
-                <p>No brands yet. Add your first brand above.</p>
-              </div>
-            ) : companiesPagination.pageItems.map(brand => (
+          {loading && !brands.length ? (
+            <PageDataLoading label={embedded ? 'Loading companies...' : 'Loading brands...'} />
+          ) : brandsError ? (
+            <div className="panel directory-empty-state">
+              <EmptyState icon={Building2} title={brandsError}>
+                <button type="button" className="admin-button" onClick={loadBrands}>Retry</button>
+              </EmptyState>
+            </div>
+          ) : brands.length === 0 ? (
+            <div className="panel directory-empty-state">
+              <EmptyState icon={Building2} title={embedded ? 'No companies yet' : 'No brands yet'} description={canManage && embedded ? 'Add your first company to start organizing products and models.' : undefined}>
+                {canManage && <button type="button" className="admin-button admin-button-primary" onClick={() => { setEditingBrand(null); setShowBrandModal(true) }}>
+                  <Plus size={16} aria-hidden="true" /> {embedded ? 'Add Company' : 'Add Brand'}
+                </button>}
+              </EmptyState>
+            </div>
+          ) : <div className="brands-grid">
+            {companiesPagination.pageItems.map(brand => (
               <BrandCard
                 key={brand.id}
                 brand={brand}
@@ -643,8 +676,8 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
                 onViewModels={handleSelectBrand}
               />
             ))}
-          </div>
-          {!loading && <TablePagination page={companiesPagination.page} pageSize={companiesPagination.pageSize} total={companiesPagination.total} onPageChange={companiesPagination.setPage} />}
+          </div>}
+          {!loading && brands.length > 0 && <TablePagination page={companiesPagination.page} pageSize={companiesPagination.pageSize} total={companiesPagination.total} onPageChange={companiesPagination.setPage} />}
         </>
       )}
 
@@ -669,10 +702,10 @@ export default function BrandManagement({ embedded = false, canManage = true, mo
       )}
 
       {/* Model Modal */}
-      {showModelModal && selectedBrand && (
+      {showModelModal && formBrand && (
         <ModelModal
           model={editingModel}
-          brand={selectedBrand}
+          brand={formBrand}
           applianceTypes={modelFormTypes}
           onClose={() => { setShowModelModal(false); setEditingModel(null) }}
           onSave={handleModelSaved}

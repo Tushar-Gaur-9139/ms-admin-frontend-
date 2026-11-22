@@ -2,12 +2,13 @@ import { useId, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import Brand from '../Brand'
 import { BarChart3, Boxes, ChevronDown, Home, LayoutGrid, LogOut, Package, Settings, ShieldCheck, ShoppingCart, SlidersHorizontal, UsersRound } from 'lucide-react'
-import { canViewPage, inventoryPages, navigation, pageFromPath, pagePaths } from '../../lib/adminConfig'
+import { canViewPage, inventoryPages, navigation, orderPages, pageFromPath, pagePaths } from '../../lib/adminConfig'
 
 const sectionIcons = { Workspace: LayoutGrid, Management: SlidersHorizontal }
 
 const navigationIcons = {
   Overview: Home,
+  Inventory: Boxes,
   Orders: ShoppingCart,
   Products: Package,
   Customers: UsersRound,
@@ -16,6 +17,8 @@ const navigationIcons = {
   Reports: BarChart3,
   Settings,
 }
+
+const subpages = { Inventory: inventoryPages, Orders: orderPages }
 
 function SidebarDisclosure({ label, icon: Icon, current, group = false, children }) {
   const { pathname } = useLocation()
@@ -63,10 +66,11 @@ function Sidebar({ onLogout, user, menuOpen, closeMenu }) {
             <div className="nav-section" key={section}>
               <SidebarDisclosure label={section} icon={sectionIcons[section]} current={items.includes(activePage)} group>
                 {items.map(item => {
-                  if (item === 'Inventory') return (
+                  const pages = subpages[item]
+                  if (pages) return (
                     <li key={item}>
-                      <SidebarDisclosure label={item} icon={Boxes} current={activePage === item}>
-                        {inventoryPages.map(({ id, label, path }) => (
+                      <SidebarDisclosure label={item} icon={navigationIcons[item]} current={activePage === item}>
+                        {pages.map(({ id, label, path }) => (
                           <li key={id}>
                             <NavLink className={({ isActive }) => `nav-item nav-subitem${isActive ? ' active' : ''}`} end onClick={closeMenu} to={path}>
                               {label}
