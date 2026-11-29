@@ -27,12 +27,14 @@ export const pagePermissions = {
 
 export const inventoryPages = [
   { id: 'companies', label: 'Companies', path: '/inventory/companies' },
-  { id: 'categories', label: 'Products', path: '/inventory/categories' },
+  { id: 'products', label: 'Products', path: '/inventory/products' },
   { id: 'models', label: 'Models', path: '/inventory/models' },
+  { id: 'stock', label: 'Spare Parts', path: '/inventory/stock' },
 ]
 
 export const orderPages = [
   { id: 'new', label: 'New Order', path: '/orders/new' },
+  { id: 'cart', label: 'Cart', path: '/orders/cart' },
   { id: 'details', label: 'Order Details', path: '/orders/details' },
 ]
 

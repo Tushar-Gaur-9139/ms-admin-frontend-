@@ -10,6 +10,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronUp,
+  ContactRound,
   CircleCheck,
   Download,
   FileSpreadsheet,
@@ -143,6 +144,9 @@ export default function CustomerManagement() {
   const [editingCustomer, setEditingCustomer] = useState(null)
   const [viewingCustomer, setViewingCustomer] = useState(null)
   const [orderHistoryCustomer, setOrderHistoryCustomer] = useState(null)
+  const placedOrderCount = customers.find(customer => customer.id === orderHistoryCustomer?.id)?.placed_orders_count
+    ?? orderHistoryCustomer?.placed_orders_count
+    ?? 0
   const [formValues, setFormValues] = useState(emptyForm)
   const [savingCustomer, setSavingCustomer] = useState(false)
   const [formErrors, setFormErrors] = useState({})
@@ -150,9 +154,16 @@ export default function CustomerManagement() {
   const [touchedFields, setTouchedFields] = useState({})
   const [busyCustomerId, setBusyCustomerId] = useState(null)
 
-  const loadCustomers = useCallback(async () => {
-    setLoading(true)
-    setError('')
+  const customerRequest = useRef(null)
+  const loadCustomers = useCallback(async ({ background = false } = {}) => {
+    if (background && customerRequest.current) return
+    customerRequest.current?.abort()
+    const controller = new AbortController()
+    customerRequest.current = controller
+    if (!background) {
+      setLoading(true)
+      setError('')
+    }
     try {
       const data = await customerManagementApi.getCustomers({
         search,
@@ -161,14 +172,20 @@ export default function CustomerManagement() {
         status: statusFilter,
         page,
         per_page: pageSize,
-      })
+      }, { signal: controller.signal, background })
+      if (controller.signal.aborted) return
       setCustomers(data.customers ?? [])
       if (data.pagination) setPagination(data.pagination)
       if (data.stats) setStats(data.stats)
     } catch (err) {
-      setError(sanitizeErrorMessage(err.message || 'Failed to load customers.'))
+      if (!controller.signal.aborted && !background) {
+        setError(sanitizeErrorMessage(err.message || 'Failed to load customers.'))
+      }
     } finally {
-      setLoading(false)
+      if (customerRequest.current === controller) {
+        customerRequest.current = null
+        if (!background) setLoading(false)
+      }
     }
   }, [search, typeFilter, classificationFilter, statusFilter, page, pageSize])
 
@@ -176,7 +193,19 @@ export default function CustomerManagement() {
     const timer = setTimeout(() => {
       loadCustomers()
     }, 250)
-    return () => clearTimeout(timer)
+    function refreshVisibleCustomers() {
+      if (document.visibilityState === 'visible') loadCustomers({ background: true })
+    }
+
+    const interval = setInterval(refreshVisibleCustomers, 5000)
+    document.addEventListener('visibilitychange', refreshVisibleCustomers)
+    return () => {
+      clearTimeout(timer)
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshVisibleCustomers)
+      customerRequest.current?.abort()
+      customerRequest.current = null
+    }
   }, [loadCustomers])
 
   // Open modal for registration
@@ -553,7 +582,7 @@ export default function CustomerManagement() {
     try {
       if (editingCustomer) {
         const response = await customerManagementApi.updateCustomer(editingCustomer.id, payload)
-        setCustomers((curr) => curr.map((c) => (c.id === editingCustomer.id ? response.customer : c)))
+        setCustomers((curr) => curr.map((c) => (c.id === editingCustomer.id ? { ...c, ...response.customer } : c)))
         setOrderCustomer(current => current?.id === editingCustomer.id ? response.customer : current)
       } else {
         const response = await customerManagementApi.createCustomer(payload)
@@ -654,7 +683,7 @@ export default function CustomerManagement() {
       c.pan_number || '',
       c.segment || '',
       c.stage || '',
-      c.orders_count || 0,
+      c.placed_orders_count ?? 0,
       c.total_spent || 0,
       c.created_at ? new Date(c.created_at).toISOString().slice(0, 10) : '',
     ])
@@ -746,7 +775,7 @@ export default function CustomerManagement() {
                 <td>${c.city || '-'}${c.state ? `, ${c.state}` : ''}</td>
                 <td><code style="font-size:10px">${c.gst_number || '-'}</code></td>
                 <td>${c.classification === 'existing' ? 'Old / Existing' : 'New'}</td>
-                <td>${c.orders_count || 0}</td>
+                <td>${c.placed_orders_count ?? 0}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -1279,7 +1308,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
                       </td>
                       <td>
                         <button type="button" className="customer-profile-link" aria-label={`Order history for ${c.name || c.business_name}`} onClick={() => setOrderHistoryCustomer(c)}>
-                          {c.orders_count || 0} {Number(c.orders_count) === 1 ? 'order' : 'orders'}
+                          {c.placed_orders_count ?? 0} {c.placed_orders_count === 1 ? 'order' : 'orders'}
                         </button>
                       </td>
                       <td>
@@ -2244,7 +2273,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
 
             {viewingCustomer.customer_type === 'b2b' && (
               <div className="mahatta-detail-card">
-                <h4>Business Profile</h4>
+                <h4><span className="customer-detail-section-icon" aria-hidden="true"><Building2 size={17} /></span>Business Profile</h4>
                 <div className="mahatta-detail-grid">
                   <div>
                     <span className="label">Company Name</span>
@@ -2283,7 +2312,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
             )}
 
             <div className="mahatta-detail-card">
-              <h4>Contact &amp; Personal Info</h4>
+              <h4><span className="customer-detail-section-icon" aria-hidden="true"><ContactRound size={17} /></span>Contact &amp; Personal Info</h4>
               <div className="mahatta-detail-grid">
                 <div>
                   <span className="label">Phone</span>
@@ -2313,7 +2342,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
             </div>
 
             <div className="mahatta-detail-card">
-              <h4>Address &amp; Location</h4>
+              <h4><span className="customer-detail-section-icon" aria-hidden="true"><MapPin size={17} /></span>Address &amp; Location</h4>
               <div className="mahatta-detail-grid">
                 <div style={{ gridColumn: '1 / -1' }}>
                   <span className="label">Street Address</span>
@@ -2339,7 +2368,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
             </div>
 
             <div className="mahatta-detail-card">
-              <h4>Account Management</h4>
+              <h4><span className="customer-detail-section-icon" aria-hidden="true"><UserCheck size={17} /></span>Account Management</h4>
               <div className="mahatta-detail-grid">
                 <div>
                   <span className="label">Primary Manager</span>
@@ -2378,7 +2407,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
 
             {viewingCustomer.notes && (
               <div className="mahatta-detail-card">
-                <h4>Notes</h4>
+                <h4><span className="customer-detail-section-icon" aria-hidden="true"><FileText size={17} /></span>Notes</h4>
                 <p style={{ margin: 0, fontSize: '13px', color: '#444736', whiteSpace: 'pre-wrap' }}>
                   {viewingCustomer.notes}
                 </p>
@@ -2416,14 +2445,8 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
           <div className="admin-dialog-body">
             <div className="import-stats-grid" style={{ marginBottom: '16px' }}>
               <div className="import-stat-box">
-                <span className="label">Total Invoices / Orders</span>
-                <strong>{orderHistoryCustomer.orders_count || 0}</strong>
-              </div>
-              <div className="import-stat-box" style={{ background: '#f0fdf4', borderColor: '#bbf7d0' }}>
-                <span className="label" style={{ color: '#166534' }}>Total Order Spend</span>
-                <strong style={{ color: '#15803d' }}>
-                  ₹{Number(orderHistoryCustomer.total_spent || 0).toLocaleString('en-IN')}
-                </strong>
+                <span className="label">Placed orders</span>
+                <strong>{placedOrderCount}</strong>
               </div>
               <div className="import-stat-box">
                 <span className="label">Customer Segment</span>
@@ -2431,14 +2454,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
               </div>
             </div>
 
-            {orderHistoryCustomer.orders_count > 0 ? (
-              <div className="mahatta-detail-card">
-                <h4>Recorded Invoices</h4>
-                <div style={{ padding: '12px 14px', background: '#f1ebdc', borderRadius: '8px', fontSize: '13px', color: '#444736' }}>
-                  This customer has <strong>{orderHistoryCustomer.orders_count} invoice(s)</strong> totaling <strong>₹{Number(orderHistoryCustomer.total_spent || 0).toLocaleString('en-IN')}</strong>. For detailed item-level billing, see the Orders module.
-                </div>
-              </div>
-            ) : (
+            {placedOrderCount === 0 && (
               <div className="mahatta-empty-state" style={{ padding: '30px 10px' }}>
                 <ShoppingCart size={36} style={{ color: '#77715e', margin: '0 auto 10px' }} />
                 <p style={{ margin: 0, fontWeight: 500, color: '#444736' }}>No orders placed yet</p>

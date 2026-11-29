@@ -59,7 +59,7 @@ function Sidebar({ onLogout, user, menuOpen, closeMenu }) {
   return (
     <>
       {menuOpen && <button aria-label="Close navigation" className="mobile-nav-backdrop" onClick={closeMenu} type="button" />}
-      <aside className={`sidebar${menuOpen ? ' sidebar-open' : ''}`}>
+      <aside id="admin-sidebar" className={`sidebar${menuOpen ? ' sidebar-open' : ''}`}>
         <Brand />
         <nav aria-label="Admin navigation">
           {sections.map(({ section, items }) => (

@@ -1,0 +1,12 @@
+#root *,
+#root *::before,
+#root *::after,
+.swal2-container *,
+.admin-request-loader,
+.admin-request-loader * {
+  border-radius: 0 !important;
+}
+
+#root select::picker(select) {
+  border-radius: 0 !important;
+}

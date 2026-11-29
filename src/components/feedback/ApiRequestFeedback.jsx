@@ -61,7 +61,7 @@ function ApiRequestFeedback({ suppressSpinner = false }) {
 
   useEffect(() => {
     function handleNotification(event) {
-      toast.fire({ icon: event.detail.icon, title: event.detail.message })
+      toast.fire({ icon: event.detail.icon, title: event.detail.message, theme: document.documentElement.dataset.adminTheme === 'dark' ? 'dark' : 'light' })
     }
 
     window.addEventListener(API_NOTIFICATION_EVENT, handleNotification)

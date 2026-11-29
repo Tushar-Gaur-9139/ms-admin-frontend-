@@ -1,78 +1,118 @@
-import { useEffect, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import PageDataLoading from '../../components/feedback/PageDataLoading'
-import { brandManagementApi } from '../../lib/api'
-import BrandCard from '../products/BrandCard'
+﻿import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Search } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import EmptyState from '../../components/feedback/EmptyState'
+import { Button, Skeleton, Toast } from '../../components/ui/Primitives'
+import { brandLogoSrc, brandManagementApi } from '../../lib/api'
+import useCatalogData from '../inventory/useCatalogData'
 import OrderModels from './OrderModels'
-import CatalogThumbnail from '../../components/CatalogThumbnail'
+import CheckoutButton from './CheckoutButton'
+import OrderProductBrowser from './OrderProductBrowser'
+import OrderReviewTable from './OrderReviewTable'
+import OrderStepper from './OrderStepper'
+import OrderSummary from './OrderSummary'
+import './order-product-cards.css'
 
-export default function NewOrder() {
-  const [companies, setCompanies] = useState(null)
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
-  const [company, setCompany] = useState(null)
-  const [product, setProduct] = useState(null)
-  const [cart, setCart] = useState([])
+function CompanyPicker({ onSelect }) {
+  const { data, loading, error, reload } = useCatalogData(brandManagementApi.getBrands)
+  const [query, setQuery] = useState('')
+  const companies = (data?.brands ?? []).filter(company => company.name.toLowerCase().includes(query.trim().toLowerCase()))
 
-  useEffect(() => {
-    let active = true
-    brandManagementApi.getBrands().then(response => {
-      if (active) setCompanies(response.brands.filter(brand => brand.is_active))
-    }).catch(failure => {
-      if (active) setError(failure.message || 'Could not load companies.')
-    })
-    return () => { active = false }
-  }, [attempt])
-
-  if (company && product) {
-    return <OrderModels key={product.id} company={company} product={product} cart={cart} setCart={setCart} onBack={() => setProduct(null)} />
-  }
-
-  if (company) {
-    const products = (company.appliance_types ?? []).filter(item => item.is_active)
-    return (
-      <section aria-labelledby="order-company-products">
-        <div className="admin-toolbar order-company-toolbar">
-          <button type="button" className="admin-button" onClick={() => setCompany(null)}>
-            <ArrowLeft size={16} aria-hidden="true" /> All companies
-          </button>
-          <h2 id="order-company-products">{company.name} products</h2>
-        </div>
-        {products.length ? (
-          <div className="brands-grid">
-            {products.map(product => (
-              <article className="brand-card brand-card-clickable" key={product.id}>
-                <CatalogThumbnail key={product.image_url} image={product.image_url} name={product.name} />
-                <header className="brand-card-header">
-                  <div className="brand-card-info"><h3>{product.name}</h3></div>
-                </header>
-                <button type="button" className="brand-model-button brand-card-open" aria-label={`View models for ${product.name}`} onClick={() => setProduct(product)}>View models</button>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="panel empty-state"><p>No products are mapped to this company.</p></div>
-        )}
-      </section>
-    )
-  }
+  if (loading) return <div className="order-company-skeleton premium-card" role="status" aria-label="Loading companies">
+    {[0, 1, 2, 3].map(index => <Skeleton key={index} />)}
+  </div>
+  if (error) return <EmptyState icon={Building2} title="Could not load companies" description={error}><Button onClick={reload}>Retry</Button></EmptyState>
 
   return (
-    <section aria-label="Companies">
-      {error ? (
-        <div className="panel empty-state">
-          <p role="alert">{error}</p>
-          <button type="button" className="admin-button" onClick={() => { setError(''); setAttempt(value => value + 1) }}>Retry</button>
+    <section className="order-company-picker premium-card" aria-label="Choose a company">
+      <label className="order-catalog-search"><Search size={18} aria-hidden="true" />
+        <input className="admin-control" aria-label="Search companies" placeholder="Search companies…" value={query} onChange={event => setQuery(event.target.value)} />
+      </label>
+      {companies.length ? (
+        <div className="admin-table-viewport premium-table-viewport">
+          <table className="admin-data-table" aria-label="Order companies">
+            <thead><tr><th scope="col">Company</th><th scope="col">Products</th><th scope="col">Actions</th></tr></thead>
+            <tbody>{companies.map(company => {
+              const logo = brandLogoSrc(company.logo)
+              return (
+                <tr key={company.id}>
+                  <th scope="row"><span className="order-company-identity">
+                    {logo && <img src={logo} alt="" className="company-logo-thumbnail" loading="lazy" onError={event => { event.currentTarget.hidden = true }} />}{company.name}
+                  </span></th>
+                  <td>{company.products.length}</td>
+                  <td><Button aria-label={'View products for ' + company.name} onClick={() => onSelect(company)}>View products <ArrowRight size={15} aria-hidden="true" /></Button></td>
+                </tr>
+              )
+            })}</tbody>
+          </table>
         </div>
-      ) : companies === null ? (
-        <PageDataLoading label="Loading companies..." />
-      ) : companies.length ? (
-        <div className="brands-grid">
-          {companies.map(company => <BrandCard key={company.id} brand={company} onViewProducts={setCompany} />)}
-        </div>
-      ) : (
-        <div className="panel empty-state"><p>No companies found.</p></div>
-      )}
+      ) : <EmptyState icon={Building2} title={query.trim() ? 'No matching companies' : 'No companies available'}>{query && <Button onClick={() => setQuery('')}>Clear search</Button>}</EmptyState>}
     </section>
+  )
+}
+
+export default function NewOrder() {
+  const { cart } = useOutletContext()
+  const draft = cart.lines
+  const [company, setCompany] = useState(null)
+  const [product, setProduct] = useState(null)
+  const [modelId, setModelId] = useState(null)
+  const [review, setReview] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const heading = useRef(null)
+  const previousStep = useRef(null)
+  const step = review ? 'review' : product ? 'model' : company ? 'product' : 'company'
+  const title = { company: 'Choose a company', product: company?.name + ' products', model: product?.name, review: 'Review order' }[step]
+
+  useEffect(() => {
+    if (previousStep.current !== null && previousStep.current !== step) heading.current?.focus()
+    previousStep.current = step
+  }, [step])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(null), 2800)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  function navigate(target) {
+    setReview(null)
+    setNotice(null)
+    if (target === 'company') { setCompany(null); setProduct(null); setModelId(null) }
+    if (target === 'product') { setProduct(null); setModelId(null) }
+  }
+
+  async function addPart(item) {
+    if (await cart.adjust(item, 1)) setNotice({ message: item.name + ' added to cart.' })
+  }
+
+  const back = step === 'product' ? { label: 'All companies', action: () => navigate('company') }
+    : step === 'model' ? { label: modelId ? 'All models' : 'All products', action: () => modelId ? setModelId(null) : navigate('product') }
+    : step === 'review' ? { label: 'Continue browsing', action: () => navigate('model') } : null
+
+  return (
+    <div className="order-workspace">
+      {cart.error && <div className="order-availability-message" role="alert">Could not load the cart. <Button onClick={cart.retry}>Retry</Button></div>}
+      <OrderStepper current={step} onNavigate={navigate} />
+      <div className={`order-workspace-layout${draft.length ? ' has-order-summary' : ''}`}>
+        <section className="order-stage">
+          <header className="order-stage-header">
+            {back && <button type="button" className="order-back-link" onClick={back.action}><ArrowLeft size={16} aria-hidden="true" />{back.label}</button>}
+            <h2 ref={heading} tabIndex={-1}>{title}</h2>
+          </header>
+          <div hidden={step !== 'company'}><CompanyPicker onSelect={setCompany} /></div>
+          {company && <div hidden={step !== 'product'}><OrderProductBrowser key={company.id} company={company} onSelect={setProduct} /></div>}
+          <div key={step} className="order-stage-content">
+            {step === 'model' && <OrderModels company={company} product={product} modelId={modelId} onSelectModel={setModelId} draft={draft} addDisabled={!cart.ready || cart.checkingOut} onAdd={addPart} onReview={item => setReview([{ item, quantity: 1 }])} />}
+            {step === 'review' && <>
+              <OrderReviewTable lines={review === 'draft' ? draft : review} onContinue={() => navigate('model')} onRemove={review === 'draft' ? cart.remove : undefined} disabled={cart.checkingOut} />
+              <CheckoutButton key={review === 'draft' ? 'cart' : review[0].item.id} cart={cart} lines={review === 'draft' ? draft : review} itemId={review === 'draft' ? undefined : review[0].item.id} />
+            </>}
+          </div>
+        </section>
+        {!!draft.length && <OrderSummary draft={draft} onAdjust={cart.adjust} disabled={cart.checkingOut} onReview={() => { setNotice(null); setReview('draft') }} />}
+      </div>
+      <Toast>{notice && <><CheckCircle2 size={17} aria-hidden="true" />{notice.message}</>}</Toast>
+    </div>
   )
 }

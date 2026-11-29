@@ -6,6 +6,7 @@ import './index.css'
 import './App.css'
 import './components/tables/admin-tables.css'
 import App from './App.jsx'
+import './admin-shape.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

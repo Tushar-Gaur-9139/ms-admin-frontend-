@@ -2,7 +2,7 @@ const descriptions = {
   Customers: 'Manage customer accounts, contact details and order summaries.',
   Roles: 'Manage staff roles and access permissions.',
   Users: 'Manage staff accounts and review account activity.',
-  Products: 'Manage companies, appliance types and model numbers.',
+  Products: 'Browse companies, products, and model numbers.',
   Reports: 'Review sales, customer and inventory reports.',
 }
 

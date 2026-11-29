@@ -2,6 +2,7 @@ import Swal from 'sweetalert2'
 
 export function confirmAction({ title, text, confirmButtonText = 'Continue', destructive = false, showCancelButton = true }) {
   return Swal.fire({
+    theme: document.documentElement.dataset.adminTheme === 'dark' ? 'dark' : 'light',
     icon: 'warning',
     title,
     text,

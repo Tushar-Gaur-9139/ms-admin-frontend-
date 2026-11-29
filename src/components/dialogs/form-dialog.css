@@ -10,11 +10,11 @@
   border-radius: 16px;
   background: var(--admin-surface);
   color: var(--admin-ink);
-  box-shadow: 0 22px 70px rgb(var(--admin-ink-rgb) / 30%);
+  box-shadow: var(--admin-shadow-overlay);
 }
 
 .admin-form-dialog::backdrop {
-  background: rgb(var(--admin-ink-rgb) / 52%);
+  background: rgb(var(--admin-overlay-rgb) / 52%);
 }
 
 .admin-form-dialog-confirmation {
@@ -26,7 +26,7 @@
 }
 
 .admin-form-dialog-confirmation::backdrop {
-  background: rgb(var(--admin-ink-rgb) / 32%);
+  background: rgb(var(--admin-overlay-rgb) / 32%);
 }
 
 .admin-form-dialog-confirmation .admin-dialog-header {

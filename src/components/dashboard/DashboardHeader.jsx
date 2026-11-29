@@ -1,30 +1,88 @@
-import { ShoppingCart, X } from 'lucide-react'
-import Brand from '../Brand'
+﻿import { Bell, ChevronRight, LogOut, Menu, Moon, PanelLeft, Search, ShoppingCart, Sun, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { API_NOTIFICATION_EVENT } from '../../lib/api'
+import FormDialog from '../dialogs/FormDialog'
+import CommandPalette from './CommandPalette'
 
-function DashboardHeader({ activePage, menuOpen, onOpenMenu, subpage, user, orderCustomer, onClearOrderCustomer }) {
+export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menuButton, collapsed, onToggleSidebar, subpage, user, orderCustomer, cartCount, onClearOrderCustomer, onLogout, theme, setTheme }) {
+  const [overlay, setOverlay] = useState(null)
+  const [notifications, setNotifications] = useState([])
+  const [unread, setUnread] = useState(0)
+  const notificationId = useRef(0)
   const customerName = orderCustomer?.business_name || orderCustomer?.name
+
+  useEffect(() => {
+    function handleKey(event) {
+      if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault()
+        setOverlay(current => current === 'search' ? null : 'search')
+      }
+    }
+    function recordActivity(event) {
+      const entry = { ...event.detail, id: ++notificationId.current }
+      setNotifications(current => [entry, ...current].slice(0, 12))
+      setUnread(current => Math.min(current + 1, 12))
+    }
+    window.addEventListener('keydown', handleKey)
+    window.addEventListener(API_NOTIFICATION_EVENT, recordActivity)
+    return () => {
+      window.removeEventListener('keydown', handleKey)
+      window.removeEventListener(API_NOTIFICATION_EVENT, recordActivity)
+    }
+  }, [])
+
   return (
-    <header className="topbar">
-      <button aria-expanded={menuOpen} aria-label="Open navigation" className="mobile-menu-button" onClick={onOpenMenu} type="button">☰</button>
-      <Brand compact />
-      <div className="breadcrumbs">
-        <span>Admin</span><span aria-hidden="true">/</span>
-        {subpage ? <><span>{activePage}</span><span aria-hidden="true">/</span><strong>{subpage}</strong></> : <strong>{activePage}</strong>}
-      </div>
-      <div className="topbar-right">
-        {orderCustomer && (
-          <div className="topbar-order-customer">
-            <ShoppingCart size={15} aria-hidden="true" />
-            <span title={customerName}>Order for <strong>{customerName}</strong></span>
-            <button type="button" className="active-order-clear-btn" onClick={onClearOrderCustomer} aria-label="Clear order customer">
-              <X size={15} aria-hidden="true" />
-            </button>
+    <>
+      <header className="topbar premium-topbar">
+        <button ref={menuButton} aria-expanded={menuOpen} aria-controls="admin-sidebar" aria-label="Open navigation" className="mobile-menu-button" onClick={onOpenMenu} type="button"><Menu size={18} aria-hidden="true" /></button>
+        <button aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="shell-icon-button shell-sidebar-toggle" onClick={onToggleSidebar} type="button"><PanelLeft size={18} aria-hidden="true" /></button>
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <span>{subpage ? activePage : 'Workspace'}</span><ChevronRight size={13} aria-hidden="true" /><strong>{subpage || activePage}</strong>
+        </nav>
+        <div className="topbar-right">
+          {orderCustomer && (
+            <div className="topbar-order-customer">
+              <ShoppingCart size={15} aria-hidden="true" />
+              <span title={customerName}>Order for <strong>{customerName}</strong></span>
+              <button type="button" className="active-order-clear-btn" onClick={onClearOrderCustomer} aria-label="Clear order customer"><X size={15} aria-hidden="true" /></button>
+            </div>
+          )}
+          <button className="shell-search-button" type="button" onClick={() => setOverlay('search')} aria-label="Search workspace" aria-keyshortcuts="Control+K Meta+K">
+            <Search size={17} aria-hidden="true" /><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+          </button>
+          {cartCount !== null && <Link to="/orders/cart" className="shell-icon-button shell-cart-button" aria-label={`Open cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`}>
+            <ShoppingCart size={18} aria-hidden="true" />
+            <span className="shell-cart-count" aria-live="polite">{cartCount > 99 ? '99+' : cartCount}</span>
+          </Link>}
+          <button className="shell-icon-button" type="button" onClick={() => { setUnread(0); setOverlay('notifications') }} aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}>
+            <Bell size={18} aria-hidden="true" />{unread > 0 && <span className="shell-unread" aria-hidden="true" />}
+          </button>
+          <button type="button" className="topbar-avatar shell-profile-button" onClick={() => setOverlay('profile')} aria-label="Profile and appearance">{user.name?.slice(0, 1).toUpperCase()}</button>
+        </div>
+      </header>
+      {overlay === 'search' && <CommandPalette user={user} onClose={() => setOverlay(null)} />}
+      {overlay === 'notifications' && (
+        <FormDialog title="Notifications" compact onClose={() => setOverlay(null)}>
+          <div className="admin-dialog-body">
+            {notifications.length ? <ul className="shell-notifications">{notifications.map(entry => <li key={entry.id}>{entry.message}</li>)}</ul> : <p>No recent activity.</p>}
           </div>
-        )}
-        <div className="topbar-avatar" title={user.role_name ?? user.role}>{user.name?.slice(0, 1).toUpperCase()}</div>
-      </div>
-    </header>
+        </FormDialog>
+      )}
+      {overlay === 'profile' && (
+        <FormDialog title={user.name} subtitle={user.role_name ?? user.role} compact onClose={() => setOverlay(null)}>
+          <div className="admin-dialog-body">
+            <div className="shell-appearance" role="group" aria-label="Appearance">
+              <span>Appearance</span>
+              {['system', 'light', 'dark'].map(mode => <button key={mode} type="button" className="admin-button" aria-pressed={theme === mode} onClick={() => setTheme(mode)}>
+                {mode === 'light' && <Sun size={15} aria-hidden="true" />}{mode === 'dark' && <Moon size={15} aria-hidden="true" />}
+                {mode.charAt(0).toUpperCase() + mode.slice(1)}
+              </button>)}
+            </div>
+          </div>
+          <div className="admin-dialog-footer"><button type="button" className="admin-button" onClick={onLogout}><LogOut size={16} aria-hidden="true" /> Sign out</button></div>
+        </FormDialog>
+      )}
+    </>
   )
 }
-
-export default DashboardHeader

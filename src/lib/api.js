@@ -32,7 +32,7 @@ export function notifyApi(icon, message) {
   }))
 }
 
-async function request(path, options = {}, { trackLoading = true, silentStatuses = [] } = {}) {
+async function request(path, options = {}, { trackLoading = true, silentStatuses = [], silent = false } = {}) {
   const finishRequest = trackLoading ? startApiRequest() : null
 
   try {
@@ -51,7 +51,7 @@ async function request(path, options = {}, { trackLoading = true, silentStatuses
   } catch (error) {
     if (error instanceof TypeError) {
       const connectionError = new Error('We could not connect to the account service. Check your connection and try again.')
-      notifyApi('error', connectionError.message)
+      if (!silent) notifyApi('error', connectionError.message)
       throw connectionError
     }
     throw error
@@ -85,7 +85,7 @@ async function request(path, options = {}, { trackLoading = true, silentStatuses
     const error = new Error(message)
     error.status = response.status
     error.errors = sanitizedErrors
-    if (!silentStatuses.includes(response.status)) notifyApi('error', message)
+    if (!silent && !silentStatuses.includes(response.status)) notifyApi('error', message)
     throw error
   }
 
@@ -111,7 +111,7 @@ async function mutate(method, path, body, successMessage = 'Changes saved.') {
       body: multipart ? body : JSON.stringify(body),
       headers: csrfToken ? { 'X-XSRF-TOKEN': decodeURIComponent(csrfToken) } : {},
     }, { trackLoading: false })
-    notifyApi('success', payload?.message ?? successMessage)
+    if (payload?.message || successMessage) notifyApi('success', payload?.message ?? successMessage)
     return payload
   } finally {
     finishRequest()
@@ -148,7 +148,7 @@ export const userManagementApi = {
 }
 
 export const customerManagementApi = {
-  getCustomers: (params = {}) => {
+  getCustomers: (params = {}, { signal, background = false } = {}) => {
     const searchParams = new URLSearchParams()
     if (params.search) searchParams.set('search', params.search)
     if (params.type && params.type !== 'all') searchParams.set('type', params.type)
@@ -157,7 +157,7 @@ export const customerManagementApi = {
     if (params.page) searchParams.set('page', params.page)
     if (params.per_page) searchParams.set('per_page', params.per_page)
     const queryString = searchParams.toString()
-    return request(`/api/v1/admin/customers${queryString ? `?${queryString}` : ''}`)
+    return request(`/api/v1/admin/customers${queryString ? `?${queryString}` : ''}`, { signal, cache: 'no-store' }, { trackLoading: !background, silent: background })
   },
   createCustomer: (details) => post('/api/v1/admin/customers', details, 'Customer registered successfully.'),
   getCustomer: (customerId) => request(`/api/v1/admin/customers/${customerId}`),
@@ -182,73 +182,65 @@ export function brandLogoSrc(url) {
   return /^(https?:\/\/|\/(?!\/))/i.test(url ?? '') ? url : undefined
 }
 
-function brandPayload(data, logo) {
-  if (!logo) return data
-  const body = new FormData()
-  const { appliance_type_ids: types, ...fields } = data
-  for (const [key, value] of Object.entries(fields)) {
-    body.set(key, typeof value === 'boolean' ? Number(value) : (value ?? ''))
-  }
-  if (Array.isArray(types)) {
-    for (const id of types) body.append('appliance_type_ids[]', id)
-    if (!types.length) body.set('appliance_type_ids', '')
-  }
-  body.set('logo', logo)
-  return body
-}
-
 export function catalogImageSrc(url) {
   return url?.startsWith('/api/v1/catalog-images/') ? `${apiBaseUrl}${url}` : url
 }
 
-function catalogPayload(data, image) {
+function catalogPayload(data, image, field = 'image') {
   if (!image) return data
   const body = new FormData()
   for (const [key, value] of Object.entries(data)) {
     body.set(key, typeof value === 'boolean' ? Number(value) : value ?? '')
   }
-  body.set('image', image)
+  body.set(field, image)
   return body
 }
 
 export const brandManagementApi = {
   getBrands: () => request('/api/v1/admin/brands'),
-  createBrand: (data, logo) => post('/api/v1/admin/brands', brandPayload(data, logo), 'Brand created successfully.'),
-  updateBrand: (id, data, logo) => mutate('PUT', `/api/v1/admin/brands/${id}`, brandPayload(data, logo), 'Brand updated successfully.'),
+  createBrand: (data, logo) => post('/api/v1/admin/brands', catalogPayload(data, logo, 'logo'), 'Brand created successfully.'),
+  updateBrand: (id, data, logo) => mutate('PUT', `/api/v1/admin/brands/${id}`, catalogPayload(data, logo, 'logo'), 'Brand updated successfully.'),
   deleteBrand: (id) => mutate('DELETE', `/api/v1/admin/brands/${id}`, undefined, 'Brand deleted.'),
-  getBrandModels: (brandId, applianceTypeId, { forOrder = false } = {}) => {
+  getModels: () => request('/api/v1/admin/models'),
+  getBrandModels: (brandId, productId, { forOrder = false, background = false, signal } = {}) => {
     const params = new URLSearchParams()
-    if (applianceTypeId) params.set('appliance_type_id', applianceTypeId)
+    if (productId) params.set('product_id', productId)
     if (forOrder) params.set('for_order', '1')
-    return request(`/api/v1/admin/brands/${brandId}/models${params.size ? `?${params}` : ''}`)
+    return request(`/api/v1/admin/brands/${brandId}/models${params.size ? `?${params}` : ''}`, { signal }, { trackLoading: !background, silent: background })
   },
-  createModel: (brandId, data, image) => post(`/api/v1/admin/brands/${brandId}/models`, catalogPayload(data, image), 'Model added successfully.'),
-  updateModel: (modelId, data, image) => mutate('PUT', `/api/v1/admin/models/${modelId}`, catalogPayload(data, image), 'Model updated successfully.'),
+  createModel: (brandId, data) => post(`/api/v1/admin/brands/${brandId}/models`, data, 'Model added successfully.'),
+  updateModel: (modelId, data) => mutate('PUT', `/api/v1/admin/models/${modelId}`, data, 'Model updated successfully.'),
   deleteModel: (modelId) => mutate('DELETE', `/api/v1/admin/models/${modelId}`, undefined, 'Model deleted.'),
 }
 
 export const inventoryApi = {
-  createApplianceType: (data, image) => post('/api/v1/admin/inventory/appliance-types', catalogPayload(data, image), 'Appliance type added.'),
-  updateApplianceType: (id, data, image) => mutate('PUT', `/api/v1/admin/inventory/appliance-types/${id}`, catalogPayload(data, image), 'Product updated.'),
-  deleteApplianceType: (id) => mutate('DELETE', `/api/v1/admin/inventory/appliance-types/${id}`, undefined, 'Product deleted.'),
-  createPartCategory: (data) => post('/api/v1/admin/inventory/part-categories', data, 'Part category added.'),
+  getProducts: () => request('/api/v1/admin/inventory/products'),
+  createProduct: (data, image) => post('/api/v1/admin/inventory/products', catalogPayload(data, image), 'Product added.'),
+  updateProduct: (id, data, image) => mutate('PUT', `/api/v1/admin/inventory/products/${id}`, catalogPayload(data, image), 'Product updated.'),
+  deleteProduct: (id) => mutate('DELETE', `/api/v1/admin/inventory/products/${id}`, undefined, 'Product deleted.'),
   getParts: (params = {}) => {
     const searchParams = new URLSearchParams()
     if (params.search) searchParams.set('search', params.search)
     if (params.brand_id) searchParams.set('brand_id', params.brand_id)
-    if (params.appliance_type_id) searchParams.set('appliance_type_id', params.appliance_type_id)
-    if (params.qc_status) searchParams.set('qc_status', params.qc_status)
-    if (params.low_stock) searchParams.set('low_stock', '1')
-    if (params.out_of_stock) searchParams.set('out_of_stock', '1')
+    if (params.product_id) searchParams.set('product_id', params.product_id)
+    if (params.stock) searchParams.set('stock', params.stock)
     if (params.page) searchParams.set('page', params.page)
     if (params.per_page) searchParams.set('per_page', params.per_page)
     const queryString = searchParams.toString()
     return request(`/api/v1/admin/inventory${queryString ? `?${queryString}` : ''}`)
   },
-  createPart: (data) => post('/api/v1/admin/inventory', data, 'Spare part created successfully.'),
-  getPart: (id) => request(`/api/v1/admin/inventory/${id}`),
-  updatePart: (id, data) => mutate('PUT', `/api/v1/admin/inventory/${id}`, data, 'Spare part updated.'),
-  updateStock: (id, qty, type, note) => mutate('PATCH', `/api/v1/admin/inventory/${id}/stock`, { stock_quantity: qty, adjustment_type: type, note }),
+  createPart: (data, image) => post('/api/v1/admin/inventory', catalogPayload(data, image), 'Spare part created successfully.'),
+  updatePart: (id, data, image) => mutate('PUT', `/api/v1/admin/inventory/${id}`, catalogPayload(data, image), 'Spare part updated.'),
+  updateStock: (id, quantity, expectedQuantity) => mutate('PATCH', `/api/v1/admin/inventory/${id}/stock`, { quantity, expected_quantity: expectedQuantity }),
   deletePart: (id) => mutate('DELETE', `/api/v1/admin/inventory/${id}`, undefined, 'Spare part deleted.'),
+  recordMovement: (id, data) => post(`/api/v1/admin/inventory/${id}/movements`, data),
+}
+
+export const orderApi = {
+  getCart: (customerId) => request(`/api/v1/admin/orders/${customerId}/cart`),
+  adjustCart: (customerId, itemId, change) => mutate('PATCH', `/api/v1/admin/orders/${customerId}/cart`, { item_id: itemId, change }, null),
+  removeCartItem: (customerId, itemId) => mutate('DELETE', `/api/v1/admin/orders/${customerId}/cart/${itemId}`, undefined, null),
+  checkout: (customerId, data) => post(`/api/v1/admin/orders/${customerId}/checkout`, data, 'Order placed successfully.'),
+  list: (customerId, page) => request(`/api/v1/admin/orders/${customerId}?page=${page}`),
 }
 

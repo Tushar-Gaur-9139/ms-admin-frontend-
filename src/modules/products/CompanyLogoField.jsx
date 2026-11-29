@@ -9,7 +9,7 @@ export default function CompanyLogoField({ file, url, onFileChange, onRemoveSave
   return <ImageUploadField label="Company logo" file={file} savedImage={brandLogoSrc(url)} onFileChange={onFileChange} onRemoveSavedImage={onRemoveSavedLogo} disabled={disabled} serverError={serverError} />
 }
 
-export function ImageUploadField({ label, file, savedImage, onFileChange, onRemoveSavedImage, disabled, serverError }) {
+export function ImageUploadField({ label, required, file, savedImage, onFileChange, onRemoveSavedImage, disabled, serverError }) {
   const inputRef = useRef(null)
   const previewRef = useRef(null)
   const [dragging, setDragging] = useState(false)
@@ -43,7 +43,7 @@ export function ImageUploadField({ label, file, savedImage, onFileChange, onRemo
 
   return (
     <fieldset className="company-form-section">
-      <legend>{label}</legend>
+      <legend>{label}{required && <> <span className="req">*</span></>}</legend>
       <div
         className={`company-logo-dropzone${dragging ? ' is-dragging' : ''}`}
         onDragOver={event => {

@@ -1,106 +1,57 @@
-﻿import { useEffect, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import PageDataLoading from '../../components/feedback/PageDataLoading'
+﻿import { ArrowRight, Package, Plus } from 'lucide-react'
+import { useCallback } from 'react'
+import { Badge, Button, Card, Skeleton } from '../../components/ui/Primitives'
+import EmptyState from '../../components/feedback/EmptyState'
 import { brandManagementApi } from '../../lib/api'
-import CatalogThumbnail from '../../components/CatalogThumbnail'
+import useCatalogData from '../inventory/useCatalogData'
+import { orderCurrency, stockStatus } from './orderCatalog'
+import OrderImage from './OrderImage'
 
-const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+export default function OrderModels({ company, product, modelId, onSelectModel, draft, onAdd, onReview, addDisabled }) {
+  const load = useCallback(() => brandManagementApi.getBrandModels(company.id, product.id, { forOrder: true }), [company.id, product.id])
+  const { data, loading, error, reload } = useCatalogData(load)
+  const models = data?.models ?? []
+  const model = models.find(entry => entry.id === modelId)
 
-function ModelIdentifiers({ model }) {
-  const range = [model.serial_range_start, model.serial_range_end].filter(Boolean).join('–')
-  const serial = [model.serial_prefix, range].filter(Boolean).join(' ')
-  return (
-    <dl className="order-model-identifiers">
-      <div><dt>Model number</dt><dd>{model.model_number}</dd></div>
-      <div><dt>{model.serial_number ? 'Serial number' : 'Serial prefix / range'}</dt><dd>{model.serial_number || serial || 'Unavailable'}</dd></div>
-    </dl>
-  )
-}
+  if (loading) return <div className="order-company-skeleton premium-card" role="status" aria-label="Loading models">
+    {[0, 1, 2].map(index => <Skeleton key={index} />)}
+  </div>
+  if (error) return <EmptyState icon={Package} title="Could not load models" description={error}><Button onClick={reload}>Retry</Button></EmptyState>
+  if (!models.length) return <EmptyState icon={Package} title="No models registered for this product" />
 
-function ModelCard({ model, onOpen, onAdd, onBuy }) {
-  const name = model.model_name || model.model_number
-  const priced = model.sale_price != null
-  return (
-    <article className={'brand-card' + (onOpen ? ' brand-card-clickable' : '')}>
-      <CatalogThumbnail key={model.id} image={model.image_url} name={name} />
-      {onOpen && <h3 className="order-model-name">{name}</h3>}
-      <ModelIdentifiers model={model} />
-      {!onOpen && model.series_year && <p>Series year {model.series_year}</p>}
-      <strong>{priced ? currency.format(model.sale_price) : 'Selling price unavailable'}</strong>
-      {onOpen && <button type="button" className="brand-model-button brand-card-open" aria-label={`View details for ${name}`} onClick={onOpen}>View details</button>}
-      <div className="admin-toolbar order-model-actions">
-        <button type="button" className="admin-button" disabled={!priced} onClick={() => onAdd(model)}>Add to Cart</button>
-        <button type="button" className="admin-button admin-button-primary" disabled={!priced} onClick={() => onBuy(model)}>Buy Now</button>
-      </div>
-    </article>
-  )
-}
-
-export default function OrderModels({ company, product, cart, setCart, onBack }) {
-  const [models, setModels] = useState(null)
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
-  const [detail, setDetail] = useState(null)
-  const [review, setReview] = useState(null)
-  const [notice, setNotice] = useState('')
-
-  useEffect(() => {
-    let active = true
-    brandManagementApi.getBrandModels(company.id, product.id, { forOrder: true }).then(response => {
-      if (active) setModels(response.models)
-    }).catch(failure => {
-      if (active) setError(failure.message || 'Could not load models.')
-    })
-    return () => { active = false }
-  }, [company.id, product.id, attempt])
-
-  const cartCount = cart.reduce((total, line) => total + line.quantity, 0)
-
-  function addModel(model) {
-    setCart(current => current.some(line => line.model.id === model.id)
-      ? current.map(line => line.model.id === model.id ? { model, quantity: line.quantity + 1 } : line)
-      : [...current, { model, quantity: 1 }])
-    setNotice((model.model_name || model.model_number) + ' added to the cart.')
-  }
-
-  function buyModel(model) {
-    setNotice('')
-    setReview([{ model, quantity: 1 }])
-  }
-
-  return (
-    <section aria-label="Order models">
-      <div className="admin-toolbar order-company-toolbar">
-        <button type="button" className="admin-button" onClick={() => {
-          setNotice('')
-          if (review) setReview(null)
-          else if (detail) setDetail(null)
-          else onBack()
-        }}><ArrowLeft size={16} aria-hidden="true" /> {review ? 'Back' : detail ? 'All models' : 'All products'}</button>
-        <h2>{review ? 'Order review' : detail ? detail.model_name || detail.model_number : company.name + ' · ' + product.name + ' models'}</h2>
-        {!review && <button type="button" className="admin-button" disabled={!cartCount} onClick={() => { setNotice(''); setReview(cart) }}>Cart ({cartCount})</button>}
-      </div>
-      {notice && <p role="status">{notice}</p>}
-      {review ? (
-        <div className="panel order-model-review">
-          {review.map(({ model, quantity }) => <p key={model.id}>{model.model_name || model.model_number} · {quantity} × {currency.format(model.sale_price)}</p>)}
-          <p><strong>Total {currency.format(review.reduce((total, line) => total + Number(line.model.sale_price) * line.quantity, 0))}</strong></p>
-          <p>This order is a draft.</p>
-        </div>
-      ) : detail ? (
-        <ModelCard model={detail} onAdd={addModel} onBuy={buyModel} />
-      ) : error ? (
-        <div className="admin-toolbar">
-          <p role="alert">{error}</p>
-          <button type="button" className="admin-button" onClick={() => { setError(''); setAttempt(value => value + 1) }}>Retry</button>
-        </div>
-      ) : models === null ? (
-        <PageDataLoading label="Loading models..." />
-      ) : models.length ? (
-        <div className="brands-grid">
-          {models.map(model => <ModelCard key={model.id} model={model} onOpen={() => { setNotice(''); setDetail(model) }} onAdd={addModel} onBuy={buyModel} />)}
-        </div>
-      ) : <div className="panel empty-state"><p>No active models are registered for this product.</p></div>}
+  if (model) return (
+    <section aria-label={'Spare parts for model ' + model.model_number}>
+      <h3 className="order-model-heading">{model.model_number}</h3>
+      {model.items.length ? <div className="order-product-grid">
+        {model.items.map(item => {
+          const inDraft = draft.find(line => line.item.id === item.id)?.quantity ?? 0
+          const status = stockStatus(item.quantity)
+          return <Card className="order-product-card order-item-card" key={item.id}>
+            <OrderImage item={item} />
+            <div className="order-product-card-body">
+              <div className="order-product-card-heading"><h3>{item.name}</h3><Badge tone={status.tone}>{status.label}</Badge></div>
+              {item.sku && <p>SKU {item.sku}</p>}
+              <div className="order-product-meta"><strong>{orderCurrency.format(item.sell_price)}</strong><span>{item.quantity} available</span></div>
+              <div className="order-item-actions">
+                <Button variant="primary" disabled={addDisabled || inDraft >= item.quantity} onClick={() => onAdd(item)}><Plus size={16} aria-hidden="true" /> Add to cart</Button>
+                <Button disabled={addDisabled || !item.quantity} onClick={() => onReview(item)}>Buy now</Button>
+              </div>
+            </div>
+          </Card>
+        })}
+      </div> : <EmptyState icon={Package} title="No active spare parts for this model" />}
     </section>
+  )
+
+  return (
+    <div className="premium-card admin-table-viewport premium-table-viewport">
+      <table className="admin-data-table" aria-label="Product models">
+        <thead><tr><th scope="col">Model number</th><th scope="col">Spare parts</th><th scope="col">Actions</th></tr></thead>
+        <tbody>{models.map(entry => <tr key={entry.id}>
+          <th scope="row">{entry.model_number}</th><td>{entry.items.length}</td>
+          <td><Button onClick={() => onSelectModel(entry.id)} aria-label={'View spare parts for ' + entry.model_number}>View spare parts <ArrowRight size={15} aria-hidden="true" /></Button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
   )
 }
