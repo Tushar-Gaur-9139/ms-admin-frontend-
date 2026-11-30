@@ -1,12 +1,35 @@
-#root *,
-#root *::before,
-#root *::after,
-.swal2-container *,
-.admin-request-loader,
-.admin-request-loader * {
-  border-radius: 0 !important;
+.premium-shell .sidebar { background: var(--admin-sidebar-surface); }
+.premium-shell .sidebar .brand-wordmark strong { font-size: .92rem; letter-spacing: -.025em; }
+.premium-shell .sidebar .brand-wordmark small { color: var(--admin-muted); }
+.premium-shell .sidebar .nav-item { border-radius: var(--admin-radius-sm); }
+.premium-shell .sidebar .nav-item.active { box-shadow: none; font-weight: 700; }
+.premium-shell .sidebar :is(.nav-section-items, .nav-submenu) { border-color: var(--admin-border); }
+.premium-shell .sidebar .sidebar-bottom { padding: 10px; background: var(--admin-surface); }
+.premium-shell .premium-topbar { box-shadow: 0 1px 3px rgb(var(--admin-ink-rgb) / 4%); }
+
+.premium-shell .page-heading h1 {
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  font-weight: 750;
+  letter-spacing: -.04em;
 }
 
-#root select::picker(select) {
-  border-radius: 0 !important;
+.premium-shell :is(.admin-button, .admin-control) { border-radius: var(--admin-radius-sm); }
+.premium-shell .admin-button:not(:is(.admin-button-primary, .premium-button-primary, .admin-button-danger)),
+.premium-shell .admin-control { border-color: var(--admin-border); }
+.premium-shell .admin-control:focus-within { border-color: var(--admin-focus); }
+.premium-shell .admin-button-primary { color: var(--admin-on-primary); }
+.premium-shell :is(.panel, .premium-card) { border-radius: var(--admin-radius-lg); }
+
+.premium-shell .admin-data-table thead th {
+  background: var(--admin-row-hover);
+  color: var(--admin-muted);
+  font-weight: 650;
+  letter-spacing: 0;
 }
+
+.premium-shell .admin-data-table tbody tr:not(.selected-row):hover > * { background: var(--admin-row-hover); }
+.premium-shell .premium-table-viewport { border-radius: inherit; }
+.premium-shell :is(.status-pill, .premium-badge) { border-radius: 999px; }
+.premium-shell .admin-form-dialog { border-radius: var(--admin-radius-lg); border-color: var(--admin-border); }
+.premium-shell :is(.admin-dialog-close, .admin-dialog-body .form-control) { border-radius: var(--admin-radius-sm); }
+.premium-shell .admin-dialog-footer { background: var(--admin-row-hover); }

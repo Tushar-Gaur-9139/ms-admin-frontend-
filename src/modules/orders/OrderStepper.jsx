@@ -4,7 +4,7 @@ const steps = [
   { id: 'company', label: 'Company' },
   { id: 'product', label: 'Product' },
   { id: 'model', label: 'Model' },
-  { id: 'review', label: 'Review' },
+  { id: 'checkout', label: 'Checkout' },
 ]
 
 export default function OrderStepper({ current, onNavigate }) {

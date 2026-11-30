@@ -7,7 +7,7 @@ import useCatalogData from '../inventory/useCatalogData'
 import { orderCurrency, stockStatus } from './orderCatalog'
 import OrderImage from './OrderImage'
 
-export default function OrderModels({ company, product, modelId, onSelectModel, draft, onAdd, onReview, addDisabled }) {
+export default function OrderModels({ company, product, modelId, onSelectModel, draft, onAdd, onBuyNow, addDisabled }) {
   const load = useCallback(() => brandManagementApi.getBrandModels(company.id, product.id, { forOrder: true }), [company.id, product.id])
   const { data, loading, error, reload } = useCatalogData(load)
   const models = data?.models ?? []
@@ -34,7 +34,7 @@ export default function OrderModels({ company, product, modelId, onSelectModel, 
               <div className="order-product-meta"><strong>{orderCurrency.format(item.sell_price)}</strong><span>{item.quantity} available</span></div>
               <div className="order-item-actions">
                 <Button variant="primary" disabled={addDisabled || inDraft >= item.quantity} onClick={() => onAdd(item)}><Plus size={16} aria-hidden="true" /> Add to cart</Button>
-                <Button disabled={addDisabled || !item.quantity} onClick={() => onReview(item)}>Buy now</Button>
+                <Button disabled={addDisabled || !item.quantity} onClick={() => onBuyNow(item)}>Buy now</Button>
               </div>
             </div>
           </Card>

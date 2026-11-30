@@ -1,8 +1,8 @@
-﻿import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Search } from 'lucide-react'
+﻿import { ArrowLeft, ArrowRight, Building2, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import EmptyState from '../../components/feedback/EmptyState'
-import { Button, Skeleton, Toast } from '../../components/ui/Primitives'
+import { Button, Skeleton } from '../../components/ui/Primitives'
 import { brandLogoSrc, brandManagementApi } from '../../lib/api'
 import useCatalogData from '../inventory/useCatalogData'
 import OrderModels from './OrderModels'
@@ -53,48 +53,43 @@ function CompanyPicker({ onSelect }) {
 
 export default function NewOrder() {
   const { cart } = useOutletContext()
+  const navigate = useNavigate()
   const draft = cart.lines
   const [company, setCompany] = useState(null)
   const [product, setProduct] = useState(null)
   const [modelId, setModelId] = useState(null)
-  const [review, setReview] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const [buyNowItem, setBuyNowItem] = useState(null)
   const heading = useRef(null)
   const previousStep = useRef(null)
-  const step = review ? 'review' : product ? 'model' : company ? 'product' : 'company'
-  const title = { company: 'Choose a company', product: company?.name + ' products', model: product?.name, review: 'Review order' }[step]
+  const step = buyNowItem ? 'checkout' : product ? 'model' : company ? 'product' : 'company'
+  const showSummary = draft.length > 0 && !buyNowItem
+  const checkoutLines = buyNowItem ? [{ item: buyNowItem, quantity: 1 }] : []
+  const title = { company: 'Choose a company', product: company?.name + ' products', model: product?.name, checkout: 'Checkout' }[step]
 
   useEffect(() => {
     if (previousStep.current !== null && previousStep.current !== step) heading.current?.focus()
     previousStep.current = step
   }, [step])
 
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), 2800)
-    return () => window.clearTimeout(timer)
-  }, [notice])
-
-  function navigate(target) {
-    setReview(null)
-    setNotice(null)
+  function goToStep(target) {
+    setBuyNowItem(null)
     if (target === 'company') { setCompany(null); setProduct(null); setModelId(null) }
     if (target === 'product') { setProduct(null); setModelId(null) }
   }
 
   async function addPart(item) {
-    if (await cart.adjust(item, 1)) setNotice({ message: item.name + ' added to cart.' })
+    if (await cart.adjust(item, 1)) navigate('/orders/cart')
   }
 
-  const back = step === 'product' ? { label: 'All companies', action: () => navigate('company') }
-    : step === 'model' ? { label: modelId ? 'All models' : 'All products', action: () => modelId ? setModelId(null) : navigate('product') }
-    : step === 'review' ? { label: 'Continue browsing', action: () => navigate('model') } : null
+  const back = step === 'product' ? { label: 'All companies', action: () => goToStep('company') }
+    : step === 'model' ? { label: modelId ? 'All models' : 'All products', action: () => modelId ? setModelId(null) : goToStep('product') }
+    : step === 'checkout' ? { label: 'Continue browsing', action: () => goToStep('model') } : null
 
   return (
     <div className="order-workspace">
       {cart.error && <div className="order-availability-message" role="alert">Could not load the cart. <Button onClick={cart.retry}>Retry</Button></div>}
-      <OrderStepper current={step} onNavigate={navigate} />
-      <div className={`order-workspace-layout${draft.length ? ' has-order-summary' : ''}`}>
+      <OrderStepper current={step} onNavigate={goToStep} />
+      <div className={`order-workspace-layout${showSummary ? ' has-order-summary' : ''}`}>
         <section className="order-stage">
           <header className="order-stage-header">
             {back && <button type="button" className="order-back-link" onClick={back.action}><ArrowLeft size={16} aria-hidden="true" />{back.label}</button>}
@@ -103,16 +98,15 @@ export default function NewOrder() {
           <div hidden={step !== 'company'}><CompanyPicker onSelect={setCompany} /></div>
           {company && <div hidden={step !== 'product'}><OrderProductBrowser key={company.id} company={company} onSelect={setProduct} /></div>}
           <div key={step} className="order-stage-content">
-            {step === 'model' && <OrderModels company={company} product={product} modelId={modelId} onSelectModel={setModelId} draft={draft} addDisabled={!cart.ready || cart.checkingOut} onAdd={addPart} onReview={item => setReview([{ item, quantity: 1 }])} />}
-            {step === 'review' && <>
-              <OrderReviewTable lines={review === 'draft' ? draft : review} onContinue={() => navigate('model')} onRemove={review === 'draft' ? cart.remove : undefined} disabled={cart.checkingOut} />
-              <CheckoutButton key={review === 'draft' ? 'cart' : review[0].item.id} cart={cart} lines={review === 'draft' ? draft : review} itemId={review === 'draft' ? undefined : review[0].item.id} />
+            {step === 'model' && <OrderModels company={company} product={product} modelId={modelId} onSelectModel={setModelId} draft={draft} addDisabled={!cart.ready || cart.checkingOut} onAdd={addPart} onBuyNow={setBuyNowItem} />}
+            {buyNowItem && <>
+              <OrderReviewTable lines={checkoutLines} onContinue={() => goToStep('model')} />
+              <CheckoutButton key={buyNowItem.id} cart={cart} lines={checkoutLines} itemId={buyNowItem.id} />
             </>}
           </div>
         </section>
-        {!!draft.length && <OrderSummary draft={draft} onAdjust={cart.adjust} disabled={cart.checkingOut} onReview={() => { setNotice(null); setReview('draft') }} />}
+        {showSummary && <OrderSummary draft={draft} onAdjust={cart.adjust} disabled={cart.checkingOut} onViewCart={() => navigate('/orders/cart')} />}
       </div>
-      <Toast>{notice && <><CheckCircle2 size={17} aria-hidden="true" />{notice.message}</>}</Toast>
     </div>
   )
 }

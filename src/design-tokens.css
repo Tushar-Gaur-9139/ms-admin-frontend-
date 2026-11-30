@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --admin-font-display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
+  --admin-font-display: Inter, ui-sans-serif, system-ui, sans-serif;
   --admin-font-ui: Inter, ui-sans-serif, system-ui, sans-serif;
   --admin-space-1: 4px;
   --admin-space-2: 8px;
@@ -8,9 +8,9 @@
   --admin-space-4: 16px;
   --admin-space-6: 24px;
   --admin-space-8: 32px;
-  --admin-radius-sm: 0;
-  --admin-radius-md: 0;
-  --admin-radius-lg: 0;
+  --admin-radius-sm: 8px;
+  --admin-radius-md: 12px;
+  --admin-radius-lg: 16px;
   --admin-shadow-raised: 0 1px 2px #17212b0d, 0 6px 20px #17212b0a;
   --admin-shadow-overlay: 0 4px 12px #17212b17, 0 18px 50px #17212b26;
   --admin-surface-raised: #ffffff;
@@ -24,6 +24,8 @@
   --admin-danger: #a43242;
   --admin-danger-soft: #fdebef;
   --admin-canvas: #f5f7fa;
+  --admin-sidebar-surface: #fbfcfd;
+  --admin-row-hover: #f7f9fb;
   --admin-surface: #ffffff;
   --admin-surface-muted: #eef1f5;
   --admin-border: #dde3eb;
@@ -42,6 +44,8 @@
 :root[data-admin-theme="dark"] {
   color-scheme: dark;
   --admin-canvas: #12171f;
+  --admin-sidebar-surface: #171e28;
+  --admin-row-hover: #1d2733;
   --admin-focus: #b8d48c;
   --admin-overlay-rgb: 0 0 0;
   --admin-surface: #181f29;

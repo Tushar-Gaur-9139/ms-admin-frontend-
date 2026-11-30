@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from 'react'
 import { TriangleAlert, X } from 'lucide-react'
 import './form-dialog.css'
 
-export default function FormDialog({ title, subtitle, confirmation = false, compact = false, saving, onClose, onSubmit, noValidate, children }) {
+export default function FormDialog({ title, subtitle, confirmation = false, compact = false, saving, onClose, onSubmit, noValidate, className = '', children }) {
   const dialogRef = useRef(null)
   const titleId = useId()
   const subtitleId = useId()
@@ -27,7 +27,7 @@ export default function FormDialog({ title, subtitle, confirmation = false, comp
       aria-labelledby={titleId}
       aria-describedby={subtitle ? subtitleId : undefined}
       role={confirmation ? 'alertdialog' : undefined}
-      className={`admin-form-dialog${confirmation ? ' admin-form-dialog-confirmation' : compact ? ' admin-form-dialog-compact' : ''}`}
+      className={`admin-form-dialog${confirmation ? ' admin-form-dialog-confirmation' : compact ? ' admin-form-dialog-compact' : ''}${className ? ' ' + className : ''}`}
       onCancel={event => { event.preventDefault(); requestClose() }}
       onClick={event => { if (event.target === event.currentTarget) requestClose() }}
     >

@@ -43,6 +43,7 @@ import { useAuth } from '../../context/AuthContext'
 import { customerManagementApi, sanitizeErrorMessage } from '../../lib/api'
 import { confirmAction } from '../../lib/confirmAction'
 import { formatDate } from '../../lib/formatDate'
+import { CustomerOrders } from '../orders/OrderDetails'
 
 // Real-time validation regexes
 const VALIDATION = {
@@ -2454,7 +2455,7 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
               </div>
             </div>
 
-            {placedOrderCount === 0 && (
+            {canStartOrder ? <CustomerOrders key={orderHistoryCustomer.id} customerId={orderHistoryCustomer.id} /> : placedOrderCount === 0 && (
               <div className="mahatta-empty-state" style={{ padding: '30px 10px' }}>
                 <ShoppingCart size={36} style={{ color: '#77715e', margin: '0 auto 10px' }} />
                 <p style={{ margin: 0, fontWeight: 500, color: '#444736' }}>No orders placed yet</p>
@@ -2466,17 +2467,6 @@ b2b,Mohit Gupta,Mohit,Gupta,Shree Ram Aircon Solutions,9876543210,mohit@shreeram
           </div>
 
           <div className="admin-dialog-footer">
-            <button
-              type="button"
-              className="admin-button admin-button-primary"
-              onClick={() => {
-                const cust = orderHistoryCustomer
-                setOrderHistoryCustomer(null)
-                handleUseForNewOrder(cust)
-              }}
-            >
-              <ShoppingCart size={14} /> Create Order For This Customer
-            </button>
             <button
               type="button"
               className="admin-button"

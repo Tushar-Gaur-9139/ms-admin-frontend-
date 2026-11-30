@@ -5,7 +5,6 @@ import PageDataLoading from '../../components/feedback/PageDataLoading'
 import { Button } from '../../components/ui/Primitives'
 import CheckoutButton from './CheckoutButton'
 import OrderReviewTable from './OrderReviewTable'
-import OrderSummary from './OrderSummary'
 
 export default function OrderCart() {
   const { orderCustomer, cart } = useOutletContext()
@@ -17,12 +16,9 @@ export default function OrderCart() {
   if (!cart.ready) return <PageDataLoading label="Loading cart…" />
 
   return (
-    <div className={`order-workspace-layout${cart.lines.length ? ' has-order-summary' : ''}`}>
-      <div>
-        <OrderReviewTable lines={cart.lines} onContinue={browse} onRemove={cart.remove} disabled={cart.checkingOut} />
-        {!!cart.lines.length && <CheckoutButton cart={cart} lines={cart.lines} />}
-      </div>
-      {!!cart.lines.length && <OrderSummary draft={cart.lines} onAdjust={cart.adjust} disabled={cart.checkingOut} />}
+    <div>
+      <OrderReviewTable lines={cart.lines} onContinue={browse} onRemove={cart.remove} onAdjust={cart.adjust} disabled={cart.checkingOut} />
+      {!!cart.lines.length && <CheckoutButton cart={cart} lines={cart.lines} />}
     </div>
   )
 }

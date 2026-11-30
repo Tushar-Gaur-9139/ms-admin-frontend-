@@ -32,6 +32,7 @@ function PartForm({ item, options, onClose, onSaved }) {
     buy_price: item?.buy_price ?? '0.00',
     sell_price: item?.sell_price ?? '0.00',
     quantity: '0',
+    alert_quantity: item?.alert_quantity ?? '',
     status: item?.status ?? true,
   })
   const [image, setImage] = useState(null)
@@ -56,6 +57,7 @@ function PartForm({ item, options, onClose, onSaved }) {
       buy_price: form.buy_price,
       sell_price: form.sell_price,
       status: form.status,
+      alert_quantity: form.alert_quantity === '' ? null : Number(form.alert_quantity),
     }
     try {
       if (item) await inventoryApi.updatePart(item.id, fields, image)
@@ -111,6 +113,10 @@ function PartForm({ item, options, onClose, onSaved }) {
         {!item && <label className="form-group">Opening quantity
           <input className="form-control" type="number" required min="0" max={quantityLimit} step="1" value={form.quantity} onChange={event => change({ quantity: event.target.value })} />
         </label>}
+        <label className="form-group">Low-stock alert quantity
+          <input className="form-control" type="number" min="0" max={quantityLimit} step="1" value={form.alert_quantity} onChange={event => change({ alert_quantity: event.target.value })} />
+          <small className="form-hint">Alerts at this quantity or below. Leave blank to disable.</small>
+        </label>
         <label className="toggle-row"><input type="checkbox" checked={form.status} onChange={event => change({ status: event.target.checked })} /> Active</label>
         <ImageUploadField label="Part image" file={image} savedImage={catalogImageSrc(form.img)} onFileChange={setImage} onRemoveSavedImage={() => change({ img: null })} disabled={saving} />
         {error && <p className="field-error" role="alert">{error}</p>}
@@ -295,7 +301,8 @@ export default function InventoryCatalog({ canManage }) {
                 <td><CatalogThumbnail image={item.img} name={item.name} /></td>
                 <th scope="row"><span className="role-table-name">{item.name}</span>{item.sku && <span className="role-table-slug">{item.sku}</span>}</th>
                 <td>{item.brand?.name}</td><td>{item.product?.name}</td><td>{item.model?.model_number}</td>
-                <td>{currency.format(item.buy_price)}</td><td>{currency.format(item.sell_price)}</td><td>{item.quantity}</td>
+                <td>{currency.format(item.buy_price)}</td><td>{currency.format(item.sell_price)}</td>
+                <td>{item.quantity}{item.status && item.alert_quantity != null && item.quantity <= item.alert_quantity && <span className="role-table-slug">Low stock</span>}</td>
                 <td><span className={'status-pill ' + (item.status ? 'status-pill-active' : 'status-pill-inactive')}>{item.status ? 'Active' : 'Inactive'}</span></td>
                 {canManage && <td><RowActionMenu label={'Actions for ' + item.name} actions={[
                   { label: 'Edit spare part', icon: Pencil, disabled: options.loading || !!options.error, onSelect: () => setForm({ item }) },

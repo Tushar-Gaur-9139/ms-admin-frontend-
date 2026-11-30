@@ -12,6 +12,10 @@ export function sanitizeErrorMessage(message) {
     return 'An unexpected error occurred. Please try again.'
   }
 
+  if (/undefined property|undefined array key|stack trace|stdClass::/i.test(message)) {
+    return 'The request could not be completed. Please try again.'
+  }
+
   // Detect SQL query leaks, driver errors, table/column names, or stack traces
   const isSqlLeak =
     /sqlstate|pdoexception|queryexception|syntax error|database error|duplicate entry|foreign key|constraint|column\s+['"`]|table\s+['"`]|select\s+.*from|insert\s+into|update\s+.*set|delete\s+from|connection:\s*mysql/i.test(message)
@@ -26,13 +30,13 @@ export function sanitizeErrorMessage(message) {
   return message
 }
 
-export function notifyApi(icon, message) {
+export function notifyApi(icon, message, notificationKey) {
   window.dispatchEvent(new CustomEvent(API_NOTIFICATION_EVENT, {
-    detail: { icon, message },
+    detail: { icon, message, notificationKey },
   }))
 }
 
-async function request(path, options = {}, { trackLoading = true, silentStatuses = [], silent = false } = {}) {
+async function request(path, options = {}, { trackLoading = true, silentStatuses = [], silent = false, notificationKey, clearErrorOnSuccess = false } = {}) {
   const finishRequest = trackLoading ? startApiRequest() : null
 
   try {
@@ -51,7 +55,7 @@ async function request(path, options = {}, { trackLoading = true, silentStatuses
   } catch (error) {
     if (error instanceof TypeError) {
       const connectionError = new Error('We could not connect to the account service. Check your connection and try again.')
-      if (!silent) notifyApi('error', connectionError.message)
+      if (!silent) notifyApi('error', connectionError.message, notificationKey)
       throw connectionError
     }
     throw error
@@ -85,20 +89,22 @@ async function request(path, options = {}, { trackLoading = true, silentStatuses
     const error = new Error(message)
     error.status = response.status
     error.errors = sanitizedErrors
-    if (!silent && !silentStatuses.includes(response.status)) notifyApi('error', message)
+    if (!silent && !silentStatuses.includes(response.status)) notifyApi('error', message, notificationKey)
     throw error
   }
 
+  if (clearErrorOnSuccess && notificationKey) notifyApi('resolved', '', notificationKey)
   return payload
   } finally {
     finishRequest?.()
   }
 }
 
-async function mutate(method, path, body, successMessage = 'Changes saved.') {
+async function mutate(method, path, body, successMessage = 'Changes saved.', notificationKey) {
   const finishRequest = startApiRequest()
   try {
-    await request('/sanctum/csrf-cookie', { method: 'GET' }, { trackLoading: false })
+    const feedback = { trackLoading: false, notificationKey }
+    await request('/sanctum/csrf-cookie', { method: 'GET' }, feedback)
     const csrfToken = document.cookie
       .split('; ')
       .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
@@ -110,8 +116,8 @@ async function mutate(method, path, body, successMessage = 'Changes saved.') {
       method: multipart ? 'POST' : method,
       body: multipart ? body : JSON.stringify(body),
       headers: csrfToken ? { 'X-XSRF-TOKEN': decodeURIComponent(csrfToken) } : {},
-    }, { trackLoading: false })
-    if (payload?.message || successMessage) notifyApi('success', payload?.message ?? successMessage)
+    }, feedback)
+    if (payload?.message || successMessage) notifyApi('success', payload?.message ?? successMessage, notificationKey)
     return payload
   } finally {
     finishRequest()
@@ -233,7 +239,13 @@ export const inventoryApi = {
   updatePart: (id, data, image) => mutate('PUT', `/api/v1/admin/inventory/${id}`, catalogPayload(data, image), 'Spare part updated.'),
   updateStock: (id, quantity, expectedQuantity) => mutate('PATCH', `/api/v1/admin/inventory/${id}/stock`, { quantity, expected_quantity: expectedQuantity }),
   deletePart: (id) => mutate('DELETE', `/api/v1/admin/inventory/${id}`, undefined, 'Spare part deleted.'),
-  recordMovement: (id, data) => post(`/api/v1/admin/inventory/${id}/movements`, data),
+  recordMovement: (id, data) => mutate(
+    'POST',
+    `/api/v1/admin/inventory/${id}/movements`,
+    data,
+    data.type === 'issue' ? 'Stock issued to job.' : 'Stock received.',
+    `inventory:${id}:${data.type}`,
+  ),
 }
 
 export const orderApi = {
@@ -241,6 +253,16 @@ export const orderApi = {
   adjustCart: (customerId, itemId, change) => mutate('PATCH', `/api/v1/admin/orders/${customerId}/cart`, { item_id: itemId, change }, null),
   removeCartItem: (customerId, itemId) => mutate('DELETE', `/api/v1/admin/orders/${customerId}/cart/${itemId}`, undefined, null),
   checkout: (customerId, data) => post(`/api/v1/admin/orders/${customerId}/checkout`, data, 'Order placed successfully.'),
-  list: (customerId, page) => request(`/api/v1/admin/orders/${customerId}?page=${page}`),
+  list: (customerId, page, { background = false } = {}) => request(
+    `/api/v1/admin/orders/${customerId}?page=${page}`,
+    { cache: 'no-store' },
+    { trackLoading: !background, silent: background, notificationKey: `orders:${customerId}`, clearErrorOnSuccess: true },
+  ),
+  updateStatus: (customerId, orderId, data) => mutate('PATCH', `/api/v1/admin/orders/${customerId}/${orderId}/status`, data),
+  preparePayment: (customerId, orderId, data) => mutate('POST', `/api/v1/admin/orders/${customerId}/${orderId}/payment`, data, null),
+  recordOfflinePayment: (customerId, orderId, data) => post(`/api/v1/admin/orders/${customerId}/${orderId}/payment/offline`, data),
+  verifyPaymentProof: (customerId, orderId, data) => post(`/api/v1/admin/orders/${customerId}/${orderId}/payment/proof`, data),
+  uploadPaymentProof: (customerId, orderId, data) => post(`/api/v1/admin/orders/${customerId}/${orderId}/payment/proof-files`, data),
+  paymentProofUrl: (customerId, orderId, proofId) => `${apiBaseUrl}/api/v1/admin/orders/${customerId}/${orderId}/payment/proof-files/${proofId}`,
 }
 

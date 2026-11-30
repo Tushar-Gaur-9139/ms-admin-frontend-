@@ -61,6 +61,7 @@ function ApiRequestFeedback({ suppressSpinner = false }) {
 
   useEffect(() => {
     function handleNotification(event) {
+      if (event.detail.icon === 'resolved') return
       toast.fire({ icon: event.detail.icon, title: event.detail.message, theme: document.documentElement.dataset.adminTheme === 'dark' ? 'dark' : 'light' })
     }
 

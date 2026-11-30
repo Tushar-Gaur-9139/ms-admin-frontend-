@@ -1,8 +1,9 @@
 import { ArrowRight, Grid2X2, List, Package, RotateCcw, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import EmptyState from '../../components/feedback/EmptyState'
 import { Badge, Button, Card, Skeleton } from '../../components/ui/Primitives'
 import { brandManagementApi } from '../../lib/api'
+import useCatalogData from '../inventory/useCatalogData'
 import OrderImage from './OrderImage'
 import { orderCurrency, summarizeModels } from './orderCatalog'
 
@@ -52,36 +53,24 @@ export default function OrderProductBrowser({ company, onSelect }) {
   const [stock, setStock] = useState('all')
   const [sort, setSort] = useState('name')
   const [view, setView] = useState('grid')
-  const [summaries, setSummaries] = useState({})
-  const [attempt, setAttempt] = useState(0)
   const [entering, setEntering] = useState(true)
+  const load = useCallback(() => company.products.length
+    ? brandManagementApi.getBrandModels(company.id, undefined, { forOrder: true, background: true })
+    : Promise.resolve({ models: [] }), [company.id, company.products.length])
+  const { data, loading: hasLoading, error, reload } = useCatalogData(load)
+  const modelsByProduct = {}
+  for (const model of data?.models ?? []) {
+    (modelsByProduct[model.product_id] ??= []).push(model)
+  }
+  const summaries = Object.fromEntries(company.products.map(product => [
+    product.id,
+    data ? summarizeModels(modelsByProduct[product.id] ?? []) : error ? { error: true } : undefined,
+  ]))
 
   useEffect(() => {
     const timer = window.setTimeout(() => setEntering(false), 340)
     return () => window.clearTimeout(timer)
   }, [])
-
-  useEffect(() => {
-    let active = true
-    let cursor = 0
-    const controller = new AbortController()
-    const pending = company.products
-
-    async function loadAvailability() {
-      while (active && cursor < pending.length) {
-        const product = pending[cursor++]
-        try {
-          const result = await brandManagementApi.getBrandModels(company.id, product.id, { forOrder: true, background: true, signal: controller.signal })
-          if (active) setSummaries(current => ({ ...current, [product.id]: summarizeModels(result.models) }))
-        } catch {
-          if (active) setSummaries(current => ({ ...current, [product.id]: { error: true } }))
-        }
-      }
-    }
-
-    for (let worker = 0; worker < Math.min(4, pending.length); worker++) loadAvailability()
-    return () => { active = false; controller.abort() }
-  }, [company, attempt])
 
   const query = search.trim().toLowerCase()
   const matches = company.products.filter(product =>
@@ -94,8 +83,6 @@ export default function OrderProductBrowser({ company, onSelect }) {
     }
     return first.name.localeCompare(second.name) * (sort === 'reverse' ? -1 : 1)
   })
-  const hasLoading = company.products.some(product => !summaries[product.id])
-  const hasErrors = Object.values(summaries).some(summary => summary.error)
 
   return (
     <>
@@ -114,7 +101,7 @@ export default function OrderProductBrowser({ company, onSelect }) {
           <Button aria-label="List view" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={17} aria-hidden="true" /></Button>
         </div>
       </div>
-      {hasErrors && <div className="order-availability-message"><span>Some product availability could not be loaded.</span><Button onClick={() => setAttempt(value => value + 1)}><RotateCcw size={15} aria-hidden="true" /> Retry</Button></div>}
+      {error && <div className="order-availability-message"><span>Product availability could not be loaded.</span><Button onClick={reload}><RotateCcw size={15} aria-hidden="true" /> Retry</Button></div>}
       {matches.length ? (
         <div className={`order-product-grid${view === 'list' ? ' order-product-list' : ''}${entering ? ' order-product-grid-enter' : ''}`}>
           {matches.map((product, index) => <ProductCard key={product.id} product={product} index={index} summary={summaries[product.id]} onSelect={onSelect} view={view} />)}

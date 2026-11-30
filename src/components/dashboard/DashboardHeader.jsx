@@ -8,8 +8,9 @@ import CommandPalette from './CommandPalette'
 export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menuButton, collapsed, onToggleSidebar, subpage, user, orderCustomer, cartCount, onClearOrderCustomer, onLogout, theme, setTheme }) {
   const [overlay, setOverlay] = useState(null)
   const [notifications, setNotifications] = useState([])
-  const [unread, setUnread] = useState(0)
+  const [lastReadId, setLastReadId] = useState(0)
   const notificationId = useRef(0)
+  const unread = overlay === 'notifications' ? 0 : notifications.filter(entry => entry.id > lastReadId).length
   const customerName = orderCustomer?.business_name || orderCustomer?.name
 
   useEffect(() => {
@@ -20,9 +21,21 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
       }
     }
     function recordActivity(event) {
-      const entry = { ...event.detail, id: ++notificationId.current }
-      setNotifications(current => [entry, ...current].slice(0, 12))
-      setUnread(current => Math.min(current + 1, 12))
+      const { icon, message, notificationKey } = event.detail
+      if (icon === 'resolved') {
+        setNotifications(current => {
+          const remaining = current.filter(previous => previous.icon !== 'error' || previous.notificationKey !== notificationKey)
+          return remaining.length === current.length ? current : remaining
+        })
+        return
+      }
+      const entry = { icon, message, notificationKey, id: ++notificationId.current }
+      setNotifications(current => [
+        entry,
+        ...current.filter(previous => previous.icon !== 'error'
+          || (notificationKey ? previous.notificationKey !== notificationKey
+            : icon !== 'error' || previous.notificationKey || previous.message !== message)),
+      ].slice(0, 12))
     }
     window.addEventListener('keydown', handleKey)
     window.addEventListener(API_NOTIFICATION_EVENT, recordActivity)
@@ -55,7 +68,7 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
             <ShoppingCart size={18} aria-hidden="true" />
             <span className="shell-cart-count" aria-live="polite">{cartCount > 99 ? '99+' : cartCount}</span>
           </Link>}
-          <button className="shell-icon-button" type="button" onClick={() => { setUnread(0); setOverlay('notifications') }} aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}>
+          <button className="shell-icon-button" type="button" onClick={() => setOverlay('notifications')} aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}>
             <Bell size={18} aria-hidden="true" />{unread > 0 && <span className="shell-unread" aria-hidden="true" />}
           </button>
           <button type="button" className="topbar-avatar shell-profile-button" onClick={() => setOverlay('profile')} aria-label="Profile and appearance">{user.name?.slice(0, 1).toUpperCase()}</button>
@@ -63,10 +76,13 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
       </header>
       {overlay === 'search' && <CommandPalette user={user} onClose={() => setOverlay(null)} />}
       {overlay === 'notifications' && (
-        <FormDialog title="Notifications" compact onClose={() => setOverlay(null)}>
+        <FormDialog title="Notifications" compact onClose={() => { setLastReadId(notificationId.current); setOverlay(null) }}>
           <div className="admin-dialog-body">
             {notifications.length ? <ul className="shell-notifications">{notifications.map(entry => <li key={entry.id}>{entry.message}</li>)}</ul> : <p>No recent activity.</p>}
           </div>
+          {!!notifications.length && <div className="admin-dialog-footer">
+            <button type="button" className="admin-button" onClick={() => setNotifications([])}>Clear all</button>
+          </div>}
         </FormDialog>
       )}
       {overlay === 'profile' && (
