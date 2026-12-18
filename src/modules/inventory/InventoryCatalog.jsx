@@ -244,12 +244,30 @@ export default function InventoryCatalog({ canManage }) {
   const [stockItem, setStockItem] = useState(null)
   const [movement, setMovement] = useState(null)
   const [actionError, setActionError] = useState('')
+  const [savingStatus, setSavingStatus] = useState(null)
+  const statusRequest = useRef(false)
   const options = useCatalogData(loadOptions)
   const loadItems = useCallback(() => inventoryApi.getParts({ search: search.trim(), brand_id: brand, product_id: product, stock, page, per_page: pageSize }), [brand, page, pageSize, product, search, stock])
   const records = useCatalogData(loadItems)
   const items = records.data?.items.data ?? []
   const products = options.data?.products.filter(item => !brand || String(item.brand_id) === brand) ?? []
   const filtered = Boolean(search.trim() || brand || product || stock)
+
+  async function toggleStatus(item) {
+    if (statusRequest.current) return
+    statusRequest.current = true
+    setSavingStatus(item.id)
+    setActionError('')
+    try {
+      await inventoryApi.updatePart(item.id, { status: !item.status })
+      records.reload()
+    } catch (failure) {
+      setActionError(failure.message)
+    } finally {
+      statusRequest.current = false
+      setSavingStatus(null)
+    }
+  }
 
   async function deletePart(item) {
     const confirmation = await confirmAction({ title: 'Delete spare part?', text: item.name, confirmButtonText: 'Delete spare part', destructive: true })
@@ -303,7 +321,16 @@ export default function InventoryCatalog({ canManage }) {
                 <td>{item.brand?.name}</td><td>{item.product?.name}</td><td>{item.model?.model_number}</td>
                 <td>{currency.format(item.buy_price)}</td><td>{currency.format(item.sell_price)}</td>
                 <td>{item.quantity}{item.status && item.alert_quantity != null && item.quantity <= item.alert_quantity && <span className="role-table-slug">Low stock</span>}</td>
-                <td><span className={'status-pill ' + (item.status ? 'status-pill-active' : 'status-pill-inactive')}>{item.status ? 'Active' : 'Inactive'}</span></td>
+                <td>{canManage ? <button
+                  type="button"
+                  role="switch"
+                  aria-checked={item.status}
+                  aria-label={`Website visibility for ${item.name}`}
+                  title={item.status ? 'Active — visible on website. Click to hide.' : 'Inactive — hidden from website. Click to show.'}
+                  className="inventory-status-switch"
+                  disabled={savingStatus !== null}
+                  onClick={() => toggleStatus(item)}
+                ><span className="inventory-status-track" aria-hidden="true"><span /></span><span>{savingStatus === item.id ? 'Saving…' : item.status ? 'Active' : 'Inactive'}</span></button> : <span className={'status-pill ' + (item.status ? 'status-pill-active' : 'status-pill-inactive')}>{item.status ? 'Active' : 'Inactive'}</span>}</td>
                 {canManage && <td><RowActionMenu label={'Actions for ' + item.name} actions={[
                   { label: 'Edit spare part', icon: Pencil, disabled: options.loading || !!options.error, onSelect: () => setForm({ item }) },
                   { label: 'Adjust stock', icon: SlidersHorizontal, onSelect: () => setStockItem(item) },

@@ -25,7 +25,7 @@ export default function OrderDetails() {
   return <CustomerOrders key={orderCustomer.id} customerId={orderCustomer.id} placedOrderId={state?.placedOrderId} canProcess />
 }
 
-const statusLabels = { placed: 'Placed', processing: 'Processing', packed: 'Packed', shipped: 'Shipped', delivered: 'Delivered' }
+const statusLabels = { checkout_expired: 'Checkout expired', payment_review: 'Payment needs review', pending_payment: 'Awaiting payment ? not confirmed', placed: 'Placed', processing: 'Processing', packed: 'Packed', shipped: 'Shipped', delivered: 'Delivered' }
 const orderModes = { buy_now: 'Buy now', cart: 'Cart checkout' }
 const advancePercentages = [20, 50, 75, 100]
 const orderTotal = items => items.reduce((sum, line) => sum + Math.round(Number(line.unit_price) * 100) * Number(line.quantity), 0)
@@ -187,11 +187,13 @@ function OrderPayment({ order, customerId, enabled, total, loading, reload, read
     <div className={readOnly ? 'order-tracking-form' : 'order-process-payment'}>
       <div className={readOnly ? undefined : 'order-payment-heading'}>
         {!readOnly && <h3><Wallet size={18} aria-hidden="true" /> Payment</h3>}
-        <Badge tone={status === 'paid' ? 'success' : ['failed', 'review'].includes(status) ? 'danger' : status ? 'warning' : undefined}>{paymentLabels[status] ?? 'Unpaid'}</Badge>
-        {!readOnly && canRefresh && <Button disabled={busy} onClick={() => save(() => orderApi.preparePayment(customerId, order.id))}>
+        <Badge tone={status === 'paid' ? 'success' : ['failed', 'review'].includes(status) ? 'danger' : status ? 'warning' : undefined}>{payment?.status_details?.label ?? paymentLabels[status] ?? 'Unpaid'}</Badge>
+        {!readOnly && canRefresh && <Button disabled={busy} onClick={() => save(() => payment.attempt_status === 'creating' ? orderApi.preparePayment(customerId, order.id) : orderApi.refreshPayment(customerId, order.id))}>
           <RefreshCw size={15} aria-hidden="true" />{payment.attempt_status === 'creating' ? 'Retry link setup' : 'Refresh'}
         </Button>}
       </div>
+      {payment?.status_details && <div role="status"><p>{payment.status_details.message}</p><small>{payment.status_details.next_action}</small></div>}
+      {payment?.tracking_id && <small>Tracking reference: {payment.tracking_id}</small>}
       {payment?.attempt_status && payment.attempt_status !== status && <small>{paymentLabels[payment.attempt_status]}</small>}
       {readOnly && <small>Paid {orderCurrency.format(paid / 100)} · Due {orderCurrency.format(balance / 100)}</small>}
       {payment && <small>{payment.mode === 'offline' ? 'Offline' : 'Online'}{payment.method && ` · ${paymentMethodLabel(payment.method)}`}</small>}
@@ -324,6 +326,13 @@ function OrderProcessDialog({ order, customerId, enabled, loading, reload, onClo
         <div><dt>Balance due</dt><dd>{orderCurrency.format(balance / 100)}</dd></div>
       </dl>
       {section === 'Overview' && <>
+        {order.delivery_address && <section className="order-process-fulfillment">
+          <h3>Website order · Delivery details</h3>
+          <p>{order.delivery_address.name} · {order.delivery_address.phone}</p>
+          <p>{order.delivery_address.email}</p>
+          <p>{order.delivery_address.address_line1}, {order.delivery_address.city}, {order.delivery_address.state} {order.delivery_address.pincode}</p>
+          <p>Payment preference: {order.payment_preference === 'cod' ? 'Cash on delivery' : 'Online'}</p>
+        </section>}
         <div className="order-overview-status">
           <section><Wallet size={18} aria-hidden="true" /><div><h3>Payment</h3><Badge tone={order.payment?.status === 'paid' ? 'success' : undefined}>{paymentLabels[order.payment?.status] ?? 'Unpaid'}</Badge></div>
             <Button onClick={() => setSection('Payments')}>{balance > 0 ? 'Manage payment' : 'View receipts'} <ArrowUpRight size={15} aria-hidden="true" /></Button>
@@ -372,7 +381,7 @@ export function CustomerOrders({ customerId, placedOrderId, canProcess = false }
                 const pieceCount = order.items.reduce((sum, line) => sum + Number(line.quantity), 0)
                 const total = orderTotal(order.items)
                 return <tr key={order.id} className={order.id === placedOrderId ? 'selected-row' : ''}>
-                  <th scope="row">#{order.id}{orderModes[order.order_mode] && <small>{orderModes[order.order_mode]}</small>}</th><td>{order.customer_name}</td>
+                  <th scope="row">#{order.id}<small>{order.source === 'website' ? 'Website' : 'Admin panel'}</small>{orderModes[order.order_mode] && <small>{orderModes[order.order_mode]}</small>}</th><td>{order.customer_name}</td>
                   <td>
                     <details>
                       <summary>{partCount} {partCount === 1 ? 'part' : 'parts'} · {pieceCount} {pieceCount === 1 ? 'piece' : 'pieces'}</summary>

@@ -1,7 +1,8 @@
 ﻿import { Bell, ChevronRight, LogOut, Menu, Moon, PanelLeft, Search, ShoppingCart, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { API_NOTIFICATION_EVENT } from '../../lib/api'
+import { canManageRoles, canViewPage } from '../../lib/adminConfig'
+import { API_NOTIFICATION_EVENT, getInquiries, handleInquiry } from '../../lib/api'
 import FormDialog from '../dialogs/FormDialog'
 import CommandPalette from './CommandPalette'
 
@@ -10,7 +11,42 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
   const [notifications, setNotifications] = useState([])
   const [lastReadId, setLastReadId] = useState(0)
   const notificationId = useRef(0)
-  const unread = overlay === 'notifications' ? 0 : notifications.filter(entry => entry.id > lastReadId).length
+  const allowed = canManageRoles(user) || canViewPage(user, 'Customers')
+  const [inbox, setInbox] = useState({})
+  const inquiries = allowed && inbox.owner === user.id ? inbox.items : []
+  const [revision, refresh] = useState(0)
+  useEffect(() => {
+    if (!allowed) return
+    const controller = new AbortController()
+    let timer
+    async function poll() {
+      try {
+        const items = await getInquiries(controller.signal)
+        if (!controller.signal.aborted) setInbox({ owner: user.id, items })
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setInbox(previous => error.status === 403 || error.status === 401
+          ? { failed: true } : { ...previous, failed: true })
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 30000)
+    }
+    poll()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [allowed, user.id, revision])
+
+  async function resolveInquiry(id) {
+    try {
+      await handleInquiry(id)
+      refresh(value => value + 1)
+    } catch {
+      // The shared API feedback component displays the error.
+    }
+  }
+
+  const unread = inquiries.length + ( overlay === 'notifications' ? 0 : notifications.filter(entry => entry.id > lastReadId).length)
   const customerName = orderCustomer?.business_name || orderCustomer?.name
 
   useEffect(() => {
@@ -78,10 +114,22 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
       {overlay === 'notifications' && (
         <FormDialog title="Notifications" compact onClose={() => { setLastReadId(notificationId.current); setOverlay(null) }}>
           <div className="admin-dialog-body">
-            {notifications.length ? <ul className="shell-notifications">{notifications.map(entry => <li key={entry.id}>{entry.message}</li>)}</ul> : <p>No recent activity.</p>}
+            {allowed && inbox.failed && <p role="alert">Could not refresh contact inquiries.</p>}
+            {inquiries.length > 0 && <section>
+              <h3>Contact inquiries</h3>
+              {inquiries.map(item => <article key={item.id} style={{ overflowWrap: 'anywhere', paddingBlock: 12 }}>
+                <strong>{item.purpose} - {item.name}</strong>
+                <div><a href={'mailto:' + item.email}>{item.email}</a></div>
+                {item.phone && <div><a href={'tel:' + item.phone}>{item.phone}</a></div>}
+                <small>{item.created_at}</small>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{item.query}</p>
+                <button type="button" className="admin-button" onClick={() => resolveInquiry(item.id)}>Mark handled</button>
+              </article>)}
+            </section>}
+            {notifications.length ? <ul className="shell-notifications">{notifications.map(entry => <li key={entry.id}>{entry.message}</li>)}</ul> : !inquiries.length && <p>No recent activity.</p>}
           </div>
           {!!notifications.length && <div className="admin-dialog-footer">
-            <button type="button" className="admin-button" onClick={() => setNotifications([])}>Clear all</button>
+            <button type="button" className="admin-button" onClick={() => setNotifications([])}>Clear activity</button>
           </div>}
         </FormDialog>
       )}

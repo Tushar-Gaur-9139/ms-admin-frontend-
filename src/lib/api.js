@@ -1,6 +1,9 @@
 import { startApiRequest } from './apiRequestState'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+export const getInquiries = signal => request('/api/v1/admin/inquiries', { signal, cache: 'no-store' }, { trackLoading: false, silent: true })
+export const handleInquiry = id => mutate('PATCH', '/api/v1/admin/inquiries/' + id + '/handled', {}, 'Inquiry marked as handled.')
+
 export const API_NOTIFICATION_EVENT = 'admin:api-notification'
 
 /**
@@ -259,6 +262,7 @@ export const orderApi = {
     { trackLoading: !background, silent: background, notificationKey: `orders:${customerId}`, clearErrorOnSuccess: true },
   ),
   updateStatus: (customerId, orderId, data) => mutate('PATCH', `/api/v1/admin/orders/${customerId}/${orderId}/status`, data),
+  refreshPayment: (customerId, orderId) => mutate('POST', `/api/v1/admin/orders/${customerId}/${orderId}/payment/status`, undefined, null),
   preparePayment: (customerId, orderId, data) => mutate('POST', `/api/v1/admin/orders/${customerId}/${orderId}/payment`, data, null),
   recordOfflinePayment: (customerId, orderId, data) => post(`/api/v1/admin/orders/${customerId}/${orderId}/payment/offline`, data),
   verifyPaymentProof: (customerId, orderId, data) => post(`/api/v1/admin/orders/${customerId}/${orderId}/payment/proof`, data),
