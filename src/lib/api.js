@@ -223,6 +223,7 @@ export const brandManagementApi = {
 }
 
 export const inventoryApi = {
+  setHero: (id) => mutate('PATCH', `/api/v1/admin/inventory/${id}/hero`, {}, 'Website hero updated successfully.'),
   getProducts: () => request('/api/v1/admin/inventory/products'),
   createProduct: (data, image) => post('/api/v1/admin/inventory/products', catalogPayload(data, image), 'Product added.'),
   updateProduct: (id, data, image) => mutate('PUT', `/api/v1/admin/inventory/products/${id}`, catalogPayload(data, image), 'Product updated.'),

@@ -1,13 +1,22 @@
-﻿import { Bell, ChevronRight, LogOut, Menu, Moon, PanelLeft, Search, ShoppingCart, Sun, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+﻿import { Bell, CheckCheck, CircleCheck, CircleAlert, Info, MessageSquare, TriangleAlert, ChevronRight, Menu, PanelLeft, Search, ShoppingCart, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { canManageRoles, canViewPage } from '../../lib/adminConfig'
 import { API_NOTIFICATION_EVENT, getInquiries, handleInquiry } from '../../lib/api'
 import FormDialog from '../dialogs/FormDialog'
 import CommandPalette from './CommandPalette'
+import ProfileDropdown from './ProfileDropdown'
+
+const activityStyles = {
+  success: { Icon: CircleCheck, title: 'Completed successfully' },
+  error: { Icon: CircleAlert, title: 'Something went wrong' },
+  warning: { Icon: TriangleAlert, title: 'Needs your attention' },
+  info: { Icon: Info, title: 'Workspace update' },
+}
 
 export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menuButton, collapsed, onToggleSidebar, subpage, user, orderCustomer, cartCount, onClearOrderCustomer, onLogout, theme, setTheme }) {
   const [overlay, setOverlay] = useState(null)
+  const closeProfile = useCallback(() => setOverlay(current => current === 'profile' ? null : current), [])
   const [notifications, setNotifications] = useState([])
   const [lastReadId, setLastReadId] = useState(0)
   const notificationId = useRef(0)
@@ -65,7 +74,7 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
         })
         return
       }
-      const entry = { icon, message, notificationKey, id: ++notificationId.current }
+      const entry = { icon, message, notificationKey, createdAt: new Date().toISOString(), id: ++notificationId.current }
       setNotifications(current => [
         entry,
         ...current.filter(previous => previous.icon !== 'error'
@@ -107,17 +116,17 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
           <button className="shell-icon-button" type="button" onClick={() => setOverlay('notifications')} aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}>
             <Bell size={18} aria-hidden="true" />{unread > 0 && <span className="shell-unread" aria-hidden="true" />}
           </button>
-          <button type="button" className="topbar-avatar shell-profile-button" onClick={() => setOverlay('profile')} aria-label="Profile and appearance">{user.name?.slice(0, 1).toUpperCase()}</button>
+          <ProfileDropdown user={user} theme={theme} setTheme={setTheme} open={overlay === 'profile'} onToggle={() => setOverlay(current => current === 'profile' ? null : 'profile')} onClose={closeProfile} onLogout={onLogout} />
         </div>
       </header>
       {overlay === 'search' && <CommandPalette user={user} onClose={() => setOverlay(null)} />}
       {overlay === 'notifications' && (
-        <FormDialog title="Notifications" compact onClose={() => { setLastReadId(notificationId.current); setOverlay(null) }}>
-          <div className="admin-dialog-body">
-            {allowed && inbox.failed && <p role="alert">Could not refresh contact inquiries.</p>}
+        <FormDialog title="Notifications" subtitle="Contact inquiries and recent workspace activity" className="shell-notification-dialog" onClose={() => { setLastReadId(notificationId.current); setOverlay(null) }}>
+          <div className="admin-dialog-body shell-notification-body" style={{ maxHeight: '70vh', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+            {allowed && inbox.failed && <p className="shell-inbox-error" role="alert"><TriangleAlert size={18} aria-hidden="true" />Could not refresh contact inquiries.</p>}
             {inquiries.length > 0 && <section>
-              <h3>Contact inquiries</h3>
-              {inquiries.map(item => <article key={item.id} style={{ overflowWrap: 'anywhere', paddingBlock: 12 }}>
+              <h3 className="shell-activity-heading"><MessageSquare size={16} aria-hidden="true" />Contact inquiries <span>{inquiries.length}</span></h3>
+              {inquiries.map(item => <article key={item.id} className="shell-inquiry-card">
                 <strong>{item.purpose} - {item.name}</strong>
                 <div><a href={'mailto:' + item.email}>{item.email}</a></div>
                 {item.phone && <div><a href={'tel:' + item.phone}>{item.phone}</a></div>}
@@ -126,25 +135,23 @@ export default function DashboardHeader({ activePage, menuOpen, onOpenMenu, menu
                 <button type="button" className="admin-button" onClick={() => resolveInquiry(item.id)}>Mark handled</button>
               </article>)}
             </section>}
-            {notifications.length ? <ul className="shell-notifications">{notifications.map(entry => <li key={entry.id}>{entry.message}</li>)}</ul> : !inquiries.length && <p>No recent activity.</p>}
+            {notifications.length ? <section>
+              <h3 className="shell-activity-heading">Recent activity <span>{notifications.length}</span></h3>
+              <ul className="shell-notifications">{notifications.map(entry => {
+                const kind = Object.hasOwn(activityStyles, entry.icon) ? entry.icon : 'info'
+                const { Icon, title } = activityStyles[kind]
+                return <li key={entry.id} className={`shell-activity-card shell-activity-${kind}`}>
+                  <span className="shell-activity-icon"><Icon size={20} aria-hidden="true" /></span>
+                  <div className="shell-activity-content"><div className="shell-activity-meta"><strong>{title}</strong>{entry.id > lastReadId && <span className="shell-activity-new">New</span>}</div>
+                    <p>{entry.message}</p><time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
+                  </div>
+                </li>
+              })}</ul>
+            </section> : !inquiries.length && <div className="shell-notification-empty"><span><CheckCheck size={28} aria-hidden="true" /></span><h3>You're all caught up</h3><p>New inquiries and workspace updates will appear here.</p></div>}
           </div>
           {!!notifications.length && <div className="admin-dialog-footer">
             <button type="button" className="admin-button" onClick={() => setNotifications([])}>Clear activity</button>
           </div>}
-        </FormDialog>
-      )}
-      {overlay === 'profile' && (
-        <FormDialog title={user.name} subtitle={user.role_name ?? user.role} compact onClose={() => setOverlay(null)}>
-          <div className="admin-dialog-body">
-            <div className="shell-appearance" role="group" aria-label="Appearance">
-              <span>Appearance</span>
-              {['system', 'light', 'dark'].map(mode => <button key={mode} type="button" className="admin-button" aria-pressed={theme === mode} onClick={() => setTheme(mode)}>
-                {mode === 'light' && <Sun size={15} aria-hidden="true" />}{mode === 'dark' && <Moon size={15} aria-hidden="true" />}
-                {mode.charAt(0).toUpperCase() + mode.slice(1)}
-              </button>)}
-            </div>
-          </div>
-          <div className="admin-dialog-footer"><button type="button" className="admin-button" onClick={onLogout}><LogOut size={16} aria-hidden="true" /> Sign out</button></div>
         </FormDialog>
       )}
     </>

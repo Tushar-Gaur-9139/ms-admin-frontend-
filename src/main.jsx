@@ -7,6 +7,7 @@ import './App.css'
 import './components/tables/admin-tables.css'
 import App from './App.jsx'
 import './admin-shape.css'
+import './responsive.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

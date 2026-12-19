@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { ArrowDownToLine, Minus, Package, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, Image, Minus, Package, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
 import CatalogThumbnail from '../../components/CatalogThumbnail'
 import FormDialog from '../../components/dialogs/FormDialog'
 import EmptyState from '../../components/feedback/EmptyState'
@@ -245,7 +245,21 @@ export default function InventoryCatalog({ canManage }) {
   const [movement, setMovement] = useState(null)
   const [actionError, setActionError] = useState('')
   const [savingStatus, setSavingStatus] = useState(null)
+  const [savingHero, setSavingHero] = useState(false)
   const statusRequest = useRef(false)
+  async function selectHero(item) {
+    if (savingHero) return
+    setSavingHero(true)
+    setActionError('')
+    try {
+      await inventoryApi.setHero(item.id)
+      records.reload()
+    } catch (failure) {
+      setActionError(failure.message || 'Could not update the website hero.')
+    } finally {
+      setSavingHero(false)
+    }
+  }
   const options = useCatalogData(loadOptions)
   const loadItems = useCallback(() => inventoryApi.getParts({ search: search.trim(), brand_id: brand, product_id: product, stock, page, per_page: pageSize }), [brand, page, pageSize, product, search, stock])
   const records = useCatalogData(loadItems)
@@ -312,16 +326,16 @@ export default function InventoryCatalog({ canManage }) {
       {options.error && <p className="role-feedback role-feedback-error" role="alert">{options.error} <button type="button" className="admin-button" onClick={options.reload}>Retry loading catalog options</button></p>}
       <CatalogLoadState loading={records.loading} error={records.error} retry={records.reload} label="Loading spare parts…">
         <div className="admin-table-viewport admin-table-frame">
-          <table className="admin-data-table" aria-label="Spare parts">
+          <table className="admin-data-table stock-table" aria-label="Spare parts">
             <thead><tr><th scope="col">Image</th><th scope="col">Part / SKU</th><th scope="col">Company</th><th scope="col">Product</th><th scope="col">Model</th><th scope="col">Buy price</th><th scope="col">Sell price</th><th scope="col">Quantity</th><th scope="col">Status</th>{canManage && <th scope="col">Actions</th>}</tr></thead>
             <tbody>
               {items.map(item => <tr key={item.id}>
                 <td><CatalogThumbnail image={item.img} name={item.name} /></td>
-                <th scope="row"><span className="role-table-name">{item.name}</span>{item.sku && <span className="role-table-slug">{item.sku}</span>}</th>
-                <td>{item.brand?.name}</td><td>{item.product?.name}</td><td>{item.model?.model_number}</td>
-                <td>{currency.format(item.buy_price)}</td><td>{currency.format(item.sell_price)}</td>
-                <td>{item.quantity}{item.status && item.alert_quantity != null && item.quantity <= item.alert_quantity && <span className="role-table-slug">Low stock</span>}</td>
-                <td>{canManage ? <button
+                <th scope="row"><span className="role-table-name">{item.name}</span>{String(records.data?.hero_item_id) === String(item.id) && <span className="premium-badge premium-badge-success">Website hero</span>}{item.sku && <span className="role-table-slug">{item.sku}</span>}</th>
+                <td data-label="Company">{item.brand?.name}</td><td data-label="Product">{item.product?.name}</td><td data-label="Model">{item.model?.model_number}</td>
+                <td data-label="Buy price">{currency.format(item.buy_price)}</td><td data-label="Sell price">{currency.format(item.sell_price)}</td>
+                <td data-label="Quantity">{item.quantity}{item.status && item.alert_quantity != null && item.quantity <= item.alert_quantity && <span className="role-table-slug">Low stock</span>}</td>
+                <td data-label="Status">{canManage ? <button
                   type="button"
                   role="switch"
                   aria-checked={item.status}
@@ -332,6 +346,7 @@ export default function InventoryCatalog({ canManage }) {
                   onClick={() => toggleStatus(item)}
                 ><span className="inventory-status-track" aria-hidden="true"><span /></span><span>{savingStatus === item.id ? 'Saving…' : item.status ? 'Active' : 'Inactive'}</span></button> : <span className={'status-pill ' + (item.status ? 'status-pill-active' : 'status-pill-inactive')}>{item.status ? 'Active' : 'Inactive'}</span>}</td>
                 {canManage && <td><RowActionMenu label={'Actions for ' + item.name} actions={[
+                  { label: String(records.data?.hero_item_id) === String(item.id) ? 'Current website hero' : 'Set as website hero', icon: Image, disabled: savingHero || !item.status || !item.img || String(records.data?.hero_item_id) === String(item.id), onSelect: () => selectHero(item) },
                   { label: 'Edit spare part', icon: Pencil, disabled: options.loading || !!options.error, onSelect: () => setForm({ item }) },
                   { label: 'Adjust stock', icon: SlidersHorizontal, onSelect: () => setStockItem(item) },
                   { label: 'Stock in', icon: Plus, onSelect: () => setMovement({ item, type: 'stock_in' }) },

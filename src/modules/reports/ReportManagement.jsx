@@ -338,7 +338,7 @@ export default function ReportManagement() {
 
         <div className="admin-toolbar customer-intro-actions" style={{ position: 'relative' }}>
           {/* Period Selector */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div className="report-period" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Calendar size={13} style={{ color: '#b6b89b' }} />
             <select
               value={period}
@@ -429,7 +429,7 @@ export default function ReportManagement() {
 
       {/* TAB 1: EXECUTIVE SUMMARY */}
       {activeTab === 'summary' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: '16px' }}>
           {/* Monthly Sales Trend Chart (CSS / SVG) */}
           <div className="report-card">
             <div className="report-card-header">
@@ -616,7 +616,7 @@ export default function ReportManagement() {
 
       {/* TAB 4: SPARES & INVENTORY */}
       {activeTab === 'inventory' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))', gap: '16px' }}>
           {/* Brand Performance Table */}
           <div className="report-card">
             <div className="report-card-header">
