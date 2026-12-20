@@ -25,16 +25,38 @@ export default function useOrderCart(customerId) {
   useEffect(() => {
     if (!customerId) return
     let active = true
-    const load = queue.current.then(() => {
-      if (active) return orderApi.getCart(customerId)
-    })
-    queue.current = load.catch(() => {})
-    load.then(result => {
-      if (active && result) updateCart(setCarts, customerId, current => ({ ...current, lines: result.lines, ready: true, error: '' }))
-    }).catch(failure => {
-      if (active) updateCart(setCarts, customerId, current => ({ ...current, error: failure.message, ready: false }))
-    })
-    return () => { active = false }
+    const sync = () => {
+      if (document.visibilityState === 'hidden' || checkoutLock.current) return
+      const load = queue.current.then(() => {
+        if (active && !checkoutLock.current) return orderApi.getCart(customerId)
+      })
+      queue.current = load.catch(() => {})
+      load.then(result => {
+        if (active && result) {
+          updateCart(setCarts, customerId, current => (
+            current.pending.length > 0
+              ? current
+              : { ...current, lines: result.lines, ready: true, error: '' }
+          ))
+        }
+      }).catch(failure => {
+        if (active) {
+          updateCart(setCarts, customerId, current => (
+            current.ready ? current : { ...current, error: failure.message, ready: false }
+          ))
+        }
+      })
+    }
+    sync()
+    const timer = window.setInterval(sync, 10000)
+    window.addEventListener('focus', sync)
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', sync)
+      document.removeEventListener('visibilitychange', sync)
+    }
   }, [customerId, attempt])
 
   async function mutate(operation) {
